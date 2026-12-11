@@ -146,11 +146,11 @@ export function Orders() {
 
   const statusChips = [
     { val: 'ALL', label: t.orders.allStatuses },
-    { val: TaskStatus.PENDING, label: 'Pending' },
-    { val: TaskStatus.PROCESSING, label: 'Proses' },
-    { val: TaskStatus.COMPLETED, label: 'Selesai' },
-    { val: TaskStatus.FAILED, label: 'Gagal' },
-    { val: TaskStatus.CANCELLED, label: 'Batal' },
+    { val: TaskStatus.PENDING, label: t.orders.statusPending },
+    { val: TaskStatus.PROCESSING, label: t.orders.statusProcessing },
+    { val: TaskStatus.COMPLETED, label: t.orders.statusCompleted },
+    { val: TaskStatus.FAILED, label: t.orders.statusFailed },
+    { val: TaskStatus.CANCELLED, label: t.orders.statusCancelled },
   ];
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
