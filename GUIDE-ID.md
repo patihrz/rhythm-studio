@@ -93,7 +93,15 @@ pkg install proot-distro -y
 proot-distro install ubuntu
 proot-distro login ubuntu
 ```
-*(Saat muncul pop-up izin penyimpanan Android ketuk **Izinkan**. Jika di terminal muncul `[Y/n]` atau `(Y/I/N/O/D/Z)?`, ketik `y` lalu **Enter**).*
+*(Saat muncul pop-up izin penyimpanan Android ketuk **Izinkan**. Jika di terminal muncul `[Y/n]` atau `(Y/I/N/O/D/Z)?`, ketik `y` lalu **Enter**. Pastikan sisa memori internal HP minimal 1 GB.)*
+
+> **Jika muncul error `failed download` saat `proot-distro install ubuntu`:**
+> Jalankan `proot-distro clear-cache` lalu ulangi `proot-distro install ubuntu`. Jika masih gagal karena ukuran file/jaringan, pakai **Debian** yang lebih ringan (langkah `apt` dan Node.js di bawah tetap sama persis):
+> ```bash
+> proot-distro clear-cache
+> proot-distro install debian
+> proot-distro login debian
+> ```
 
 #### C. Install Node.js 20, Git, dan Rhythm Studio di Dalam Ubuntu
 Setelah prompt berubah menjadi `root@localhost:~#` (berarti sudah di dalam Ubuntu), jalankan:
@@ -167,6 +175,8 @@ Kalau kamu sudah menyalakan Rhythm Studio di Laptop/PC atau VPS:
   Kamu menjalankan perintahnya di shell Termux native, bukan di dalam Ubuntu `proot-distro`. Ikuti **Bagian 2 (Langkah B & C)** untuk masuk `proot-distro login ubuntu` terlebih dahulu.
 - **Error `Waiting for cache lock ... lock-frontend` saat `pkg install` di Termux?**
   Ada proses `pkg`/`apt` lama yang masih berjalan. Tekan `Ctrl + C`, jalankan `pkill -f apt && pkill -f dpkg && dpkg --configure -a`, lalu ulangi perintah `pkg install`.
+- **Error `failed download` saat `proot-distro install ubuntu` di Termux?**
+  Biasanya cache unduhan terpotong atau koneksi tidak stabil. Pastikan sisa memori minimal 1 GB, lalu jalankan `pkg update -y && pkg upgrade -y`, `proot-distro clear-cache`, lalu coba ulang `proot-distro install ubuntu` atau pakai Debian yang lebih ringan (`proot-distro install debian` lalu `proot-distro login debian`).
 - **Kenapa akun IG sudah ditautkan & "Sudah login" tapi masih 0 task?**
   1. Cek di [`https://pr.social/worker/accounts`](https://pr.social/worker/accounts) apakah akun bertatus aktif (bukan `unlinked`).
   2. Pastikan kolom **Konfirmasi** bukan masih **Menunggu** — klik **Cek konfirmasi** pada akun tersebut, pastikan **Layanan** sudah disinkronkan, dan worker dalam kondisi **Berjalan**.

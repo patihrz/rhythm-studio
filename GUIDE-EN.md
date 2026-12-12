@@ -90,7 +90,15 @@ pkg install proot-distro -y
 proot-distro install ubuntu
 proot-distro login ubuntu
 ```
-*(Tap **Allow** when Android asks for storage permission, and type `y` + Enter if prompted by `pkg`.)*
+*(Tap **Allow** when Android asks for storage permission, and type `y` + Enter if prompted by `pkg`. Make sure your phone has at least 1 GB of free internal storage.)*
+
+> **If `proot-distro install ubuntu` fails with `failed download`:**
+> Clear the partial cache and retry, or install **Debian** instead (smaller & lighter download; all `apt`, Node.js, and Prisma commands below work identically):
+> ```bash
+> proot-distro clear-cache
+> proot-distro install debian
+> proot-distro login debian
+> ```
 
 #### C. Install Node.js 20, Git, and Rhythm Studio inside Ubuntu
 Once the prompt shows `root@localhost:~#`, run:
@@ -159,6 +167,8 @@ If Rhythm Studio is running on your home PC or a VPS:
   You ran Prisma directly inside native Termux instead of inside `proot-distro` Ubuntu. Follow **Part 2 (Steps B & C)** to enter `proot-distro login ubuntu` first.
 - **`Waiting for cache lock ... lock-frontend` in Termux?**
   Another `pkg`/`apt` process is still open. Press `Ctrl + C`, run `pkill -f apt && pkill -f dpkg && dpkg --configure -a`, then re-run `pkg install`.
+- **`failed download` during `proot-distro install ubuntu` in Termux?**
+  Usually caused by an interrupted download or corrupted cache. Ensure at least 1 GB free storage, run `pkg update -y && pkg upgrade -y` and `proot-distro clear-cache`, then retry `proot-distro install ubuntu` — or switch to the lighter Debian container (`proot-distro install debian` then `proot-distro login debian`).
 - **Why does the worker pull 0 orders even though my IG account says Logged in?**
   1. Check [`https://pr.social/worker/accounts`](https://pr.social/worker/accounts) to verify the handle is linked (not `unlinked`).
   2. Make sure **Confirmation** is **Confirmed** (click **Check confirmation**, ensure **Services** are synced, and start the worker).
