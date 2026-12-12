@@ -43,12 +43,20 @@ function ensureDir(dir: string) {
   }
 }
 
+function shouldKeepChromeSandbox(): boolean {
+  if (process.platform === 'win32' || process.platform === 'darwin') return true;
+  return typeof process.getuid === 'function' ? process.getuid() !== 0 : false;
+}
+
 function resolveLaunchOptions(channel: BrowserChannel, headless: boolean): LaunchOptions {
   const args = [
     '--disable-blink-features=AutomationControlled',
     '--no-first-run',
     '--no-default-browser-check',
-    '--disable-infobars',
+  ];
+  const ignoreDefaultArgs = [
+    '--enable-automation',
+    ...(shouldKeepChromeSandbox() ? ['--no-sandbox'] : []),
   ];
 
   const chromeWin = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -58,21 +66,21 @@ function resolveLaunchOptions(channel: BrowserChannel, headless: boolean): Launc
 
   if (channel === 'chrome') {
     if (fs.existsSync(chromeWin) || fs.existsSync(chromeWinX86)) {
-      return { channel: 'chrome', headless, args };
+      return { channel: 'chrome', headless, args, ignoreDefaultArgs };
     }
     if (fs.existsSync(edgeWin) || fs.existsSync(edgeWin64)) {
-      return { channel: 'msedge', headless, args };
+      return { channel: 'msedge', headless, args, ignoreDefaultArgs };
     }
   } else if (channel === 'msedge') {
     if (fs.existsSync(edgeWin) || fs.existsSync(edgeWin64)) {
-      return { channel: 'msedge', headless, args };
+      return { channel: 'msedge', headless, args, ignoreDefaultArgs };
     }
     if (fs.existsSync(chromeWin) || fs.existsSync(chromeWinX86)) {
-      return { channel: 'chrome', headless, args };
+      return { channel: 'chrome', headless, args, ignoreDefaultArgs };
     }
   }
 
-  return { headless, args };
+  return { headless, args, ignoreDefaultArgs };
 }
 
 function sleep(ms: number) {

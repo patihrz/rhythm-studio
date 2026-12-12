@@ -20,6 +20,7 @@ import analyticsRouter from './routes/analytics';
 import prisma from './db';
 import { PrSocialOrchestrator } from './services/prSocialOrchestrator';
 import { SettingsService } from './services/settingsService';
+import { AccountSessionService } from './services/accountSessionService';
 import { WorkerState } from '@pr-worker/shared';
 
 const app = express();
@@ -84,6 +85,8 @@ async function bootstrap() {
   try {
     await prisma.$connect();
     console.log('[db] Connected to SQLite');
+
+    await AccountSessionService.resetStaleInProgressLogins();
 
     const existing = await prisma.worker.findFirst();
     if (!existing) {
