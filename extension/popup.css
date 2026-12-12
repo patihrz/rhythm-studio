@@ -48,6 +48,15 @@ body {
   color: #ffffff;
 }
 
+.logo-img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: #ffffff;
+  border: 1px solid #30363D;
+}
+
 .logo-title {
   font-size: 13px;
   font-weight: 600;

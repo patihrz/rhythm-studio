@@ -2,23 +2,14 @@ import { cn } from '@/lib/utils';
 
 export function RhythmLogoMark({ className }: { className?: string }) {
   return (
-    <div
+    <img
+      src="/new-logo2.webp"
+      alt="Rhythm Studio"
       className={cn(
-        'w-10 h-10 rounded-[12px] bg-forest flex items-center justify-center shrink-0',
+        'w-10 h-10 rounded-[12px] object-cover border border-border bg-white shrink-0',
         className
       )}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 28 24" className="w-6 h-5" fill="none">
-        <polyline
-          points="2,12 7,12 9.5,6.5 12,17.5 14.5,4.5 17,19.5 19.5,12 26,12"
-          stroke="var(--lime)"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </div>
+    />
   );
 }
 
