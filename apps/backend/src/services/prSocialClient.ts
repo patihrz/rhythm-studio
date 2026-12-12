@@ -48,6 +48,12 @@ export class PrSocialApiError extends Error {
 
 /** PR.Social returns some account fields as counts (number) and others as arrays: normalize safely. */
 export function toNameList(v: unknown): string[] {
+  if (typeof v === 'string') {
+    return v
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
   if (!Array.isArray(v)) return [];
   return v
     .map((item) =>
@@ -391,6 +397,7 @@ export class PrSocialClient {
       taken: [],
       invalid: [],
       limit_reached: [],
+      on_site: [],
       check_queued: 0,
     };
 
@@ -406,7 +413,7 @@ export class PrSocialClient {
       aggregated.check_queued = (aggregated.check_queued ?? 0) + (res.check_queued ?? 0);
       aggregated.total_active = res.total_active ?? aggregated.total_active;
       aggregated.confirm = res.confirm ?? aggregated.confirm;
-      aggregated.on_site = res.on_site ?? aggregated.on_site;
+      if (res.on_site) aggregated.on_site!.push(...toNameList(res.on_site));
       if (res.added) aggregated.added!.push(...toNameList(res.added));
       if (res.reactivated) aggregated.reactivated!.push(...toNameList(res.reactivated));
       if (res.already_yours) aggregated.already_yours!.push(...toNameList(res.already_yours));

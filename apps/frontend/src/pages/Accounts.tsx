@@ -78,6 +78,7 @@ export function Accounts() {
   const [unlinking, setUnlinking] = useState(false);
 
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  const [relinking, setRelinking] = useState(false);
 
   useEffect(() => {
     fetchAccounts();
@@ -148,6 +149,51 @@ export function Accounts() {
     }
   }
 
+  function formatLinkFeedback(remote: any): {
+    summary: string;
+    addedCount: number;
+    alreadyCount: number;
+    hasRejection: boolean;
+  } {
+    const addedCount = (remote?.added_count ?? 0) + (remote?.reactivated_count ?? 0);
+    const alreadyCount = remote?.already_yours_count ?? 0;
+    const onSite = Array.isArray(remote?.on_site) ? remote.on_site : [];
+    const taken = Array.isArray(remote?.taken) ? remote.taken : [];
+    const invalid = Array.isArray(remote?.invalid) ? remote.invalid : [];
+    const limitReached = Array.isArray(remote?.limit_reached) ? remote.limit_reached : [];
+    const hasRejection =
+      onSite.length > 0 || taken.length > 0 || invalid.length > 0 || limitReached.length > 0;
+
+    const parts: string[] = [];
+    if (addedCount > 0 || alreadyCount > 0) {
+      parts.push(`Berhasil: ditambahkan=${addedCount}, sudah tertaut=${alreadyCount}`);
+    }
+    if (onSite.length > 0) {
+      parts.push(
+        `Masih tertaut di web manual PR.Social (on_site): ${onSite.join(', ')} — lepas dulu dari profil web PR.Social atau gunakan akun IG lain`
+      );
+    }
+    if (taken.length > 0) {
+      parts.push(`Dipakai API key pihak lain: ${taken.join(', ')}`);
+    }
+    if (invalid.length > 0) {
+      parts.push(`Username tidak valid: ${invalid.join(', ')}`);
+    }
+    if (limitReached.length > 0) {
+      parts.push(`Batas akun API key tercapai (${limitReached.join(', ')})`);
+    }
+    if (parts.length === 0) {
+      parts.push('Tidak ada akun yang berhasil ditautkan ke PR.Social.');
+    }
+
+    return {
+      summary: parts.join(' • '),
+      addedCount,
+      alreadyCount,
+      hasRejection,
+    };
+  }
+
   async function handleBulkLink(e: React.FormEvent) {
     e.preventDefault();
     setBulkFeedback(null);
@@ -160,13 +206,13 @@ export function Accounts() {
         ...(bulkCountry.trim().length === 2 ? { country: bulkCountry.trim().toUpperCase() } : {}),
       });
       const remote = res.data?.data?.remoteResult;
-      const addedCount = (remote?.added_count ?? 0) + (remote?.reactivated_count ?? 0);
-      const alreadyCount = remote?.already_yours_count ?? 0;
-      const takenCount = remote?.taken?.length ?? 0;
-      const msg = `Diproses: ditambahkan=${addedCount}, sudah tertaut=${alreadyCount}, dipakai pihak lain=${takenCount}${takenCount ? ` (${remote.taken.join(', ')})` : ''
-        }${remote?.invalid?.length ? `, tidak valid=${remote.invalid.join(', ')}` : ''}${remote?.limit_reached?.length ? ', batas akun tercapai' : ''
-        }`;
-      showToast(msg);
+      const { summary, addedCount, alreadyCount, hasRejection } = formatLinkFeedback(remote);
+      if (addedCount === 0 && alreadyCount === 0 && hasRejection) {
+        setBulkFeedback(summary);
+        await fetchAccounts();
+        return;
+      }
+      showToast(summary, hasRejection && addedCount === 0 && alreadyCount === 0);
       setBulkText('');
       setIsBulkOpen(false);
       await fetchAccounts();
@@ -174,6 +220,25 @@ export function Accounts() {
       setBulkFeedback(err instanceof Error ? err.message : 'Gagal menautkan akun');
     } finally {
       setLinking(false);
+    }
+  }
+
+  async function handleRelinkAccount(acc: Account) {
+    try {
+      setRelinking(true);
+      const res = await api.post('/accounts/bulk-link', {
+        platform: acc.platform || 'instagram',
+        usernames: acc.username,
+        syncToPrSocial: true,
+      });
+      const remote = res.data?.data?.remoteResult;
+      const { summary, addedCount, alreadyCount } = formatLinkFeedback(remote);
+      showToast(summary, addedCount === 0 && alreadyCount === 0);
+      await fetchAccounts();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Gagal menautkan ulang akun', true);
+    } finally {
+      setRelinking(false);
     }
   }
 
@@ -266,6 +331,9 @@ export function Accounts() {
   }
 
   function renderConfirmBadge(acc: Account) {
+    if (acc.remoteStatus !== 'active') {
+      return <span className="badge-muted">-</span>;
+    }
     const st = acc.confirmState || 'none';
     if (st === 'confirmed') return <span className="badge-success">{t.accounts.confirmed}</span>;
     if (st === 'checking') return <span className="badge-info">{t.accounts.checking}</span>;
@@ -595,6 +663,23 @@ export function Accounts() {
                 </div>
 
                 <div className="space-y-2.5 pt-2">
+                  {selectedAccount.remoteStatus !== 'active' && (
+                    <div className="space-y-2.5">
+                      <div className="rounded-[14px] bg-status-warn-bg text-status-warn px-3.5 py-2.5 text-xs leading-relaxed">
+                        {t.accounts.unlinkedWarn}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={relinking}
+                        onClick={() => handleRelinkAccount(selectedAccount)}
+                        className="btn-lime w-full text-xs sm:text-sm font-semibold"
+                      >
+                        {relinking && <Loader2 size={14} className="animate-spin" />}
+                        {t.accounts.relinkApiBtn}
+                      </button>
+                    </div>
+                  )}
+
                   {selectedAccount.remoteStatus === 'active' &&
                     selectedAccount.confirmState !== 'confirmed' && (
                       <button

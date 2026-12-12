@@ -128,8 +128,8 @@ export interface PrSocialAccountsAddResponse {
   invalid?: string[];
   limit_reached?: string[];
   total_active?: number;
-  confirm?: boolean;
-  on_site?: string;
+  confirm?: boolean | Array<{ username: string; state: string; how?: string }>;
+  on_site?: string[];
 }
 
 export interface PrSocialAccountsListResponse {

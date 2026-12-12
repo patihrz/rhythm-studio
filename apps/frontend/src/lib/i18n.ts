@@ -173,6 +173,9 @@ export const translations = {
       followDayLabel: 'Follow / hari',
       likeHourLabel: 'Like / jam',
       likeDayLabel: 'Like / hari',
+      relinkApiBtn: 'Tautkan ulang ke API',
+      unlinkedWarn:
+        'Akun belum tertaut ke API Key PR.Social. Jika akun ini masih dipakai di web manual PR.Social (on_site), lepas dulu di web PR.Social lalu klik Tautkan ulang ke API.',
     },
     services: {
       title: 'Layanan PR.Social',
@@ -429,6 +432,9 @@ export const translations = {
       followDayLabel: 'Follow / day',
       likeHourLabel: 'Like / hour',
       likeDayLabel: 'Like / day',
+      relinkApiBtn: 'Re-link to API',
+      unlinkedWarn:
+        'Account is not linked to your PR.Social API key. If it is still linked on the manual PR.Social website (on_site), unlink it there first, then click Re-link to API.',
     },
     services: {
       title: 'PR.Social Services',

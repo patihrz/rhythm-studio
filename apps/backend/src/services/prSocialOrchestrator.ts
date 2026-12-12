@@ -260,7 +260,12 @@ export class PrSocialOrchestrator {
     const client = await ApiConfigService.getClient();
     let remoteResult = null;
 
-    if (syncToPrSocial && (client.hasToken() || client.mockMode)) {
+    if (syncToPrSocial) {
+      if (!client.hasToken() && !client.mockMode) {
+        throw new Error(
+          'API Key PR.Social (prsa_...) belum dikonfigurasi di API Manager. Simpan API Key terlebih dahulu sebelum menautkan akun.'
+        );
+      }
       const payloadList =
         country && /^[a-zA-Z]{2}$/.test(country.trim())
           ? cleanList.map((u) => ({ username: u, country: country.trim().toUpperCase() }))
@@ -268,18 +273,41 @@ export class PrSocialOrchestrator {
       remoteResult = await client.addAccounts(platform, payloadList);
     }
 
-    const addedOrActive = new Set([
-      ...(remoteResult?.added ?? []),
-      ...(remoteResult?.reactivated ?? []),
-      ...(remoteResult?.already_yours ?? []),
-    ].map(normalizeIgUsername));
+    const addedOrActive = new Set(
+      [
+        ...(remoteResult?.added ?? []),
+        ...(remoteResult?.reactivated ?? []),
+        ...(remoteResult?.already_yours ?? []),
+      ].map(normalizeIgUsername)
+    );
+    const takenSet = new Set((remoteResult?.taken ?? []).map(normalizeIgUsername));
+    const invalidSet = new Set((remoteResult?.invalid ?? []).map(normalizeIgUsername));
+    const onSiteSet = new Set((remoteResult?.on_site ?? []).map(normalizeIgUsername));
+    const limitSet = new Set((remoteResult?.limit_reached ?? []).map(normalizeIgUsername));
+    const remoteSuccessCount =
+      (remoteResult?.added_count ?? 0) +
+      (remoteResult?.reactivated_count ?? 0) +
+      (remoteResult?.already_yours_count ?? 0);
 
     for (const username of cleanList) {
-      const isTaken = remoteResult?.taken?.map(normalizeIgUsername).includes(username);
-      const isInvalid = remoteResult?.invalid?.map(normalizeIgUsername).includes(username);
-      if (isTaken || isInvalid) continue;
+      if (
+        takenSet.has(username) ||
+        invalidSet.has(username) ||
+        onSiteSet.has(username) ||
+        limitSet.has(username)
+      ) {
+        continue;
+      }
 
-      const linkedOnRemote = addedOrActive.size === 0 ? !syncToPrSocial : addedOrActive.has(username);
+      const linkedOnRemote = !syncToPrSocial
+        ? false
+        : addedOrActive.size > 0
+        ? addedOrActive.has(username)
+        : remoteSuccessCount > 0;
+
+      if (syncToPrSocial && !linkedOnRemote) {
+        continue;
+      }
 
       await prisma.account.upsert({
         where: { username },
@@ -308,7 +336,7 @@ export class PrSocialOrchestrator {
       data: {
         level: LogLevel.INFO,
         source: 'api',
-        message: `Link akun (${platform}): diproses ${cleanList.length}, ditambahkan=${remoteResult?.added_count ?? 0}, diaktifkan ulang=${remoteResult?.reactivated_count ?? 0}, sudah ada=${remoteResult?.already_yours_count ?? 0}, taken=${remoteResult?.taken?.length ?? 0}${remoteResult?.taken?.length ? ` (${remoteResult.taken.join(', ')})` : ''}, invalid=${remoteResult?.invalid?.length ?? 0}, limit=${remoteResult?.limit_reached?.length ?? 0}`,
+        message: `Link akun (${platform}): diproses ${cleanList.length}, ditambahkan=${remoteResult?.added_count ?? 0}, diaktifkan ulang=${remoteResult?.reactivated_count ?? 0}, sudah ada=${remoteResult?.already_yours_count ?? 0}, on_site=${remoteResult?.on_site?.length ?? 0}${remoteResult?.on_site?.length ? ` (${remoteResult.on_site.join(', ')})` : ''}, taken=${remoteResult?.taken?.length ?? 0}${remoteResult?.taken?.length ? ` (${remoteResult.taken.join(', ')})` : ''}, invalid=${remoteResult?.invalid?.length ?? 0}, limit=${remoteResult?.limit_reached?.length ?? 0}`,
       },
     });
 
