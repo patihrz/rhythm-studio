@@ -3,6 +3,7 @@ import prisma from '../db';
 import { requireLocalAuth } from '../middleware/auth';
 import { QueueService, VerifiedTaskResult } from '../services/queueService';
 import { PrSocialOrchestrator } from '../services/prSocialOrchestrator';
+import { SettingsService } from '../services/settingsService';
 import { normalizeIgUsername } from '../services/accountSessionService';
 import { getIO, broadcastStats } from '../socket';
 
@@ -126,6 +127,12 @@ router.get('/task', async (req: Request, res: Response) => {
           extUsername = meta.igUsername;
         } catch {}
       }
+    }
+
+    const fastFailHold = await SettingsService.getFastFailHold();
+    if (fastFailHold) {
+      res.json({ success: true, data: null });
+      return;
     }
 
     const tasks = await QueueService.leaseTasks(1, {

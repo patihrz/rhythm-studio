@@ -10,6 +10,7 @@ import { QueueService, VerifiedTaskResult } from '../services/queueService';
 import { SettingsService } from '../services/settingsService';
 import { PrSocialOrchestrator } from '../services/prSocialOrchestrator';
 import { ApiConfigService } from '../services/apiConfigService';
+import { resolveUsableBrowserExecutable } from '../services/accountSessionService';
 import { emitSocketEvent, broadcastStats } from '../socket';
 import { NotificationService } from '../services/notificationService';
 
@@ -17,11 +18,12 @@ const router = Router();
 
 router.get('/status', async (_req: Request, res: Response) => {
   try {
-    const [worker, taskCounts, settings, pauseReason] = await Promise.all([
+    const [worker, taskCounts, settings, pauseReason, fastFailHold] = await Promise.all([
       prisma.worker.findFirst({ orderBy: { createdAt: 'desc' } }),
       prisma.task.groupBy({ by: ['status'], _count: true }),
       SettingsService.getSettings(),
       SettingsService.getPauseReason(),
+      SettingsService.getFastFailHold(),
     ]);
 
     const countByStatus = Object.fromEntries(taskCounts.map((r) => [r.status, r._count]));
@@ -35,7 +37,7 @@ router.get('/status', async (_req: Request, res: Response) => {
         stoppedAt: worker?.stoppedAt,
         pendingCount: countByStatus['PENDING'] ?? 0,
         processingCount: countByStatus['PROCESSING'] ?? 0,
-        pauseReason,
+        pauseReason: pauseReason || fastFailHold?.message || null,
         settings,
       },
     });
@@ -85,6 +87,25 @@ router.post('/start', async (_req: Request, res: Response) => {
 
     await SettingsService.resetSessionMetrics();
     await SettingsService.setPauseReason(null);
+    await SettingsService.clearFastFailHold();
+
+    const settings = await SettingsService.getSettings();
+    if (settings.executionMode !== 'extension' && !resolveUsableBrowserExecutable(settings.browserChannel)) {
+      const pauseMessage =
+        'Worker dijeda: Chrome/Chromium tidak ditemukan di mesin ini. Pasang Google Chrome, lalu jalankan worker lagi.';
+      worker = await prisma.worker.update({
+        where: { id: worker.id },
+        data: { state: WorkerState.PAUSED, startedAt: new Date() },
+      });
+      await SettingsService.setPauseReason(pauseMessage);
+      await prisma.activityLog.create({
+        data: { level: 'WARN', source: 'worker', message: pauseMessage },
+      });
+      NotificationService.notify('accountIssue', pauseMessage, 'browser-missing');
+      await broadcastStats();
+      res.json({ success: true, data: worker });
+      return;
+    }
 
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker API PR.Social dijalankan.' },
@@ -176,15 +197,36 @@ router.post('/pause', async (req: Request, res: Response) => {
 
 router.post('/resume', async (_req: Request, res: Response) => {
   try {
-    const worker = await prisma.worker.findFirst();
+    let worker = await prisma.worker.findFirst();
     if (worker) {
-      await prisma.worker.update({
+      worker = await prisma.worker.update({
         where: { id: worker.id },
         data: { state: WorkerState.RUNNING },
       });
     }
 
     await SettingsService.setPauseReason(null);
+    await SettingsService.clearFastFailHold();
+
+    const settings = await SettingsService.getSettings();
+    if (settings.executionMode !== 'extension' && !resolveUsableBrowserExecutable(settings.browserChannel)) {
+      const pauseMessage =
+        'Worker dijeda: Chrome/Chromium tidak ditemukan di mesin ini. Pasang Google Chrome, lalu jalankan worker lagi.';
+      if (worker) {
+        worker = await prisma.worker.update({
+          where: { id: worker.id },
+          data: { state: WorkerState.PAUSED },
+        });
+      }
+      await SettingsService.setPauseReason(pauseMessage);
+      await prisma.activityLog.create({
+        data: { level: 'WARN', source: 'worker', message: pauseMessage },
+      });
+      NotificationService.notify('accountIssue', pauseMessage, 'browser-missing');
+      await broadcastStats();
+      res.json({ success: true });
+      return;
+    }
 
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker dilanjutkan.' },
@@ -231,17 +273,18 @@ router.post('/concurrency', async (req: Request, res: Response) => {
 
 router.post('/heartbeat', async (_req: Request, res: Response) => {
   try {
-    const [worker, settings, pauseReason] = await Promise.all([
+    const [worker, settings, pauseReason, fastFailHold] = await Promise.all([
       prisma.worker.findFirst({ orderBy: { createdAt: 'desc' } }),
       SettingsService.getSettings(),
       SettingsService.getPauseReason(),
+      SettingsService.getFastFailHold(),
     ]);
     res.json({
       success: true,
       data: {
         state: worker?.state ?? WorkerState.IDLE,
         concurrency: worker?.concurrency ?? 2,
-        pauseReason,
+        pauseReason: pauseReason || fastFailHold?.message || null,
         settings,
       },
     });
@@ -261,6 +304,11 @@ router.post('/lease', async (req: Request, res: Response) => {
     }
 
     const settings = await SettingsService.getSettings();
+    const fastFailHold = await SettingsService.getFastFailHold();
+    if (fastFailHold) {
+      res.json({ success: true, data: [], settings });
+      return;
+    }
     const tasks = await QueueService.leaseTasks(limit, { forRunner: 'worker' });
     res.json({ success: true, data: tasks, settings });
   } catch (err: unknown) {

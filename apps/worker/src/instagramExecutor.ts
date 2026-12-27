@@ -48,6 +48,64 @@ function shouldKeepChromeSandbox(): boolean {
   return typeof process.getuid === 'function' ? process.getuid() !== 0 : false;
 }
 
+function resolveHeadless(headless: boolean): boolean {
+  if (headless) return true;
+  // VPS/headless Linux often has no DISPLAY; a headed launch would die immediately.
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+    return true;
+  }
+  return false;
+}
+
+export const BROWSER_UNAVAILABLE_MESSAGE =
+  'Chrome/Chromium tidak ditemukan di mesin ini. Pasang Google Chrome, lalu jalankan worker lagi.';
+
+function resolveSystemBrowserExecutable(channel: BrowserChannel): string | null {
+  const localAppData = process.env.LOCALAPPDATA || '';
+  const winChrome = [
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    ...(localAppData ? [path.join(localAppData, 'Google\\Chrome\\Application\\chrome.exe')] : []),
+  ];
+  const winEdge = [
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    ...(localAppData ? [path.join(localAppData, 'Microsoft\\Edge\\Application\\msedge.exe')] : []),
+  ];
+  const macChrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
+  const macEdge = ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'];
+  const linuxChrome = [
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/opt/google/chrome/chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/snap/bin/google-chrome',
+  ];
+  const linuxEdge = ['/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable'];
+
+  const chromeList =
+    process.platform === 'win32' ? winChrome : process.platform === 'darwin' ? macChrome : linuxChrome;
+  const edgeList =
+    process.platform === 'win32' ? winEdge : process.platform === 'darwin' ? macEdge : linuxEdge;
+  const ordered = channel === 'msedge' ? [...edgeList, ...chromeList] : [...chromeList, ...edgeList];
+  return ordered.find((candidate) => fs.existsSync(candidate)) || null;
+}
+
+function resolvePlaywrightBundledExecutable(): string | null {
+  try {
+    const bundled = chromium.executablePath();
+    return bundled && fs.existsSync(bundled) ? bundled : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveUsableBrowserExecutable(channel: BrowserChannel): string | null {
+  return resolveSystemBrowserExecutable(channel) || resolvePlaywrightBundledExecutable();
+}
+
 function resolveLaunchOptions(channel: BrowserChannel, headless: boolean): LaunchOptions {
   const args = [
     '--disable-blink-features=AutomationControlled',
@@ -58,29 +116,13 @@ function resolveLaunchOptions(channel: BrowserChannel, headless: boolean): Launc
     '--enable-automation',
     ...(shouldKeepChromeSandbox() ? ['--no-sandbox'] : []),
   ];
-
-  const chromeWin = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-  const chromeWinX86 = 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe';
-  const edgeWin = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-  const edgeWin64 = 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe';
-
-  if (channel === 'chrome') {
-    if (fs.existsSync(chromeWin) || fs.existsSync(chromeWinX86)) {
-      return { channel: 'chrome', headless, args, ignoreDefaultArgs };
-    }
-    if (fs.existsSync(edgeWin) || fs.existsSync(edgeWin64)) {
-      return { channel: 'msedge', headless, args, ignoreDefaultArgs };
-    }
-  } else if (channel === 'msedge') {
-    if (fs.existsSync(edgeWin) || fs.existsSync(edgeWin64)) {
-      return { channel: 'msedge', headless, args, ignoreDefaultArgs };
-    }
-    if (fs.existsSync(chromeWin) || fs.existsSync(chromeWinX86)) {
-      return { channel: 'chrome', headless, args, ignoreDefaultArgs };
-    }
+  const headlessMode = resolveHeadless(headless);
+  const executablePath = resolveUsableBrowserExecutable(channel);
+  if (!executablePath) {
+    throw new Error(`BROWSER_UNAVAILABLE: ${BROWSER_UNAVAILABLE_MESSAGE}`);
   }
 
-  return { headless, args, ignoreDefaultArgs };
+  return { executablePath, headless: headlessMode, args, ignoreDefaultArgs };
 }
 
 function sleep(ms: number) {

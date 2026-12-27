@@ -17,6 +17,22 @@ import { isAuthErrorCode, simplePrSocialReason } from '../utils/prSocialMessages
 import { WorkerState } from '@pr-worker/shared';
 import { NotificationService } from './notificationService';
 
+function parseExecutionDurationMs(
+  executionLog: string,
+  result?: VerifiedTaskResult
+): number | null {
+  const evidenceDuration = result?.evidence && typeof result.evidence === 'object'
+    ? Number((result.evidence as Record<string, unknown>).durationMs)
+    : NaN;
+  if (Number.isFinite(evidenceDuration) && evidenceDuration >= 0) {
+    return evidenceDuration;
+  }
+  const match = String(executionLog || '').match(/Duration:\s*(\d+)\s*ms/i);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export class PrSocialOrchestrator {
   private static pullLock = false;
   private static settleLock = false;
@@ -944,7 +960,10 @@ export class PrSocialOrchestrator {
 
       if (pulled > 0) {
         await SettingsService.setApiErrorStreak(0);
-      } else if (errors.length > 0 && !errors.every((e) => /tidak ada order|empty/i.test(e))) {
+      } else if (
+        errors.length > 0 &&
+        !errors.every((e) => /tidak ada order|empty|batas aksi|jeda akun|batas API|Pengambilan order dijeda/i.test(e))
+      ) {
         await this.noteApiFailure(errors.join(' | '));
       }
     } finally {
@@ -1109,6 +1128,7 @@ export class PrSocialOrchestrator {
 
     const successOutcomes = new Set(['followed', 'liked', 'already', 'verified']);
     const isVerifiedSuccess = Boolean(result?.verified) && (!outcome || successOutcomes.has(outcome));
+    const durationMs = parseExecutionDurationMs(executionLog, result);
 
     // Unverified Instagram outcomes (button missing, private post, executor failure)
     // must NOT go through completeTask — that throws and becomes HTTP 400.
@@ -1118,25 +1138,58 @@ export class PrSocialOrchestrator {
         await client.ignoreOrder(task.externalOrderId, task.assignedAccount).catch(() => {});
       }
 
-      const userReason =
-        outcome === 'button_not_found'
-          ? 'Tombol aksi Instagram tidak ditemukan — task dikembalikan'
-          : 'Aksi Instagram belum berhasil — task dikembalikan';
+      const launchError = String(
+        (result?.evidence && typeof result.evidence === 'object'
+          ? (result.evidence as Record<string, unknown>).error
+          : '') || ''
+      );
+      const browserMissing = /BROWSER_UNAVAILABLE|Chrome\/Chromium tidak ditemukan|Executable doesn't exist|browserType\.launch/i.test(
+        launchError
+      );
+      const tooFast = durationMs !== null && durationMs < 1500;
+      const userReason = browserMissing
+        ? 'Browser Chrome tidak bisa dibuka di mesin ini — task dikembalikan'
+        : tooFast
+          ? `Eksekusi Instagram gagal terlalu cepat (${durationMs} ms) — task dikembalikan`
+          : outcome === 'button_not_found'
+            ? 'Tombol aksi Instagram tidak ditemukan — task dikembalikan'
+            : 'Aksi Instagram belum berhasil — task dikembalikan';
 
       await QueueService.cancelTask(taskId, userReason, 'ignored');
+      await prisma.task.update({
+        where: { id: taskId },
+        data: { result: JSON.stringify(result) },
+      }).catch(() => {});
       await prisma.activityLog.create({
         data: {
           level: LogLevel.WARN,
           source: 'worker',
           message: `${userReason}${task.assignedAccount ? ` (@${task.assignedAccount})` : ''}`,
-          metadata: JSON.stringify({ taskId, outcome, action: task.action }),
+          metadata: JSON.stringify({ taskId, outcome, action: task.action, durationMs }),
         },
       });
+
+      if (browserMissing) {
+        const pauseMessage =
+          'Worker dijeda: Chrome/Chromium tidak ditemukan di mesin ini. Pasang Google Chrome, lalu jalankan worker lagi.';
+        await prisma.worker.updateMany({ data: { state: WorkerState.PAUSED } });
+        await SettingsService.setPauseReason(pauseMessage);
+        await SettingsService.clearFastFailHold();
+        NotificationService.notify('accountIssue', pauseMessage, 'browser-missing');
+        await broadcastStats();
+      } else if (tooFast) {
+        const holdMs = 30_000;
+        const holdMessage = `Worker menunda tugas 30 detik: eksekusi gagal dalam ${durationMs} ms, terlalu cepat untuk membuka Instagram. Cek browser headless dan sesi login.`;
+        await SettingsService.setFastFailHold(Date.now() + holdMs, holdMessage);
+        NotificationService.notify('accountIssue', holdMessage, 'fast-fail-hold');
+      }
+
       emitSocketEvent(SOCKET_EVENTS.ORDERS_UPDATE, { ignored: 1 });
       return { status: outcome || 'failed', reportStatus: 'ignored' };
     }
 
     // 4. Verified Action (followed / liked / already)
+    await SettingsService.clearFastFailHold();
     await QueueService.completeTask(taskId, result, executionLog);
     NotificationService.notify(
       'taskCompleted',

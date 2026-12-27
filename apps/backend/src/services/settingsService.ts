@@ -7,6 +7,7 @@ const WORKER_PAUSE_REASON_KEY = 'worker_pause_reason';
 const API_CHECK_STATUS_KEY = 'api_check_status';
 const API_ERROR_STREAK_KEY = 'api_error_streak';
 const PULL_PAUSE_KEY = 'order_pull_pause';
+const FAST_FAIL_HOLD_KEY = 'worker_fast_fail_hold';
 
 export const DEFAULT_OPERATIONAL_SETTINGS: WorkerOperationalSettings = {
   locale: 'id',
@@ -187,6 +188,39 @@ export class SettingsService {
       create: { key: API_ERROR_STREAK_KEY, value: String(Math.max(0, count)) },
       update: { value: String(Math.max(0, count)) },
     });
+  }
+
+  public static async getFastFailHold(): Promise<{ untilMs: number; message: string } | null> {
+    const row = await prisma.systemSetting.findUnique({ where: { key: FAST_FAIL_HOLD_KEY } });
+    if (!row?.value) return null;
+    try {
+      const parsed = JSON.parse(row.value) as { untilMs?: number; message?: string };
+      const untilMs = Number(parsed.untilMs || 0);
+      if (!Number.isFinite(untilMs) || untilMs <= Date.now()) {
+        await prisma.systemSetting.deleteMany({ where: { key: FAST_FAIL_HOLD_KEY } });
+        return null;
+      }
+      return { untilMs, message: String(parsed.message || '').trim() };
+    } catch {
+      return null;
+    }
+  }
+
+  public static async setFastFailHold(untilMs: number, message: string): Promise<void> {
+    await prisma.systemSetting.upsert({
+      where: { key: FAST_FAIL_HOLD_KEY },
+      create: {
+        key: FAST_FAIL_HOLD_KEY,
+        value: JSON.stringify({ untilMs, message }),
+      },
+      update: {
+        value: JSON.stringify({ untilMs, message }),
+      },
+    });
+  }
+
+  public static async clearFastFailHold(): Promise<void> {
+    await prisma.systemSetting.deleteMany({ where: { key: FAST_FAIL_HOLD_KEY } });
   }
 
   public static async getPullPauseUntil(): Promise<number> {

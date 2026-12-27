@@ -1,6 +1,6 @@
-# Update Rhythm Studio v1.0.1 (keeps your data)
+# Update Rhythm Studio v1.0.2 (keeps your data)
 
-This update adds the HTTP 400 fix, API check status, order lifecycle labels, balance/limit fields that are never invented, consecutive API-error pause, PIN-protected phone access, and Discord plus Telegram webhook notifications.
+This update makes the worker use system Chrome on Linux/VPS, pauses the worker with a clear panel message when Chrome/Chromium is missing, and keeps saved accounts and settings.
 
 **Kept intact when you follow the steps below:**
 - the API key in `apps/backend/.env`
@@ -36,14 +36,14 @@ npm run dev
 
 ## 3B. Update a ZIP install
 
-1. Download `rhythm-studio-v1.0.1.zip` and its checksum file.
+1. Download `rhythm-studio-v1.0.2.zip` and its checksum file.
 2. Verify the archive:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip
+Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.2.zip
 ```
 
-3. Extract the zip to a temporary folder, for example `C:\rhythm-studio-v1.0.1`.
+3. Extract the zip to a temporary folder, for example `C:\rhythm-studio-v1.0.2`.
 4. Copy **program files only** from the new folder into the existing install. Do not overwrite saved data.
 
 Safe to overwrite:
@@ -63,7 +63,7 @@ Example in-place PowerShell update:
 
 ```powershell
 $old = "C:\rhythm-studio"
-$new = "C:\rhythm-studio-v1.0.1"
+$new = "C:\rhythm-studio-v1.0.2"
 Copy-Item "$new\apps\backend\src" "$old\apps\backend\src" -Recurse -Force
 Copy-Item "$new\apps\backend\prisma\schema.prisma" "$old\apps\backend\prisma\schema.prisma" -Force
 Copy-Item "$new\apps\backend\prisma\migrations" "$old\apps\backend\prisma\migrations" -Recurse -Force

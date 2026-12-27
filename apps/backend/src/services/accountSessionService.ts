@@ -39,7 +39,15 @@ function getBrowserExecutableCandidates(channel: BrowserChannel): string[] {
   ];
   const macChrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
   const macEdge = ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'];
-  const linuxChrome = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+  const linuxChrome = [
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/opt/google/chrome/chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/snap/bin/google-chrome',
+  ];
   const linuxEdge = ['/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable'];
 
   const chromeList =
@@ -50,6 +58,9 @@ function getBrowserExecutableCandidates(channel: BrowserChannel): string[] {
   return channel === 'msedge' ? [...edgeList, ...chromeList] : [...chromeList, ...edgeList];
 }
 
+export const BROWSER_UNAVAILABLE_MESSAGE =
+  'Chrome/Chromium tidak ditemukan di mesin ini. Pasang Google Chrome, lalu jalankan worker lagi.';
+
 export function resolveNativeBrowserExecutable(channel: BrowserChannel): string | null {
   for (const candidate of getBrowserExecutableCandidates(channel)) {
     if (fs.existsSync(candidate)) {
@@ -57,6 +68,27 @@ export function resolveNativeBrowserExecutable(channel: BrowserChannel): string 
     }
   }
   return null;
+}
+
+function resolvePlaywrightBundledExecutable(): string | null {
+  try {
+    const bundled = chromium.executablePath();
+    return bundled && fs.existsSync(bundled) ? bundled : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveUsableBrowserExecutable(channel: BrowserChannel): string | null {
+  return resolveNativeBrowserExecutable(channel) || resolvePlaywrightBundledExecutable();
+}
+
+function resolveHeadless(headless: boolean): boolean {
+  if (headless) return true;
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+    return true;
+  }
+  return false;
 }
 
 export function resolvePlaywrightLaunchOptions(
@@ -73,29 +105,13 @@ export function resolvePlaywrightLaunchOptions(
     '--enable-automation',
     ...(shouldKeepChromeSandbox() ? ['--no-sandbox'] : []),
   ];
-
-  const chromeWin = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-  const chromeWinX86 = 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe';
-  const edgeWin = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-  const edgeWin64 = 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe';
-
-  if (channel === 'chrome') {
-    if (fs.existsSync(chromeWin) || fs.existsSync(chromeWinX86)) {
-      return { channel: 'chrome', headless, args: baseArgs, ignoreDefaultArgs };
-    }
-    if (fs.existsSync(edgeWin) || fs.existsSync(edgeWin64)) {
-      return { channel: 'msedge', headless, args: baseArgs, ignoreDefaultArgs };
-    }
-  } else if (channel === 'msedge') {
-    if (fs.existsSync(edgeWin) || fs.existsSync(edgeWin64)) {
-      return { channel: 'msedge', headless, args: baseArgs, ignoreDefaultArgs };
-    }
-    if (fs.existsSync(chromeWin) || fs.existsSync(chromeWinX86)) {
-      return { channel: 'chrome', headless, args: baseArgs, ignoreDefaultArgs };
-    }
+  const headlessMode = resolveHeadless(headless);
+  const executablePath = resolveUsableBrowserExecutable(channel);
+  if (!executablePath) {
+    throw new Error(`BROWSER_UNAVAILABLE: ${BROWSER_UNAVAILABLE_MESSAGE}`);
   }
 
-  return { headless, args: baseArgs, ignoreDefaultArgs };
+  return { executablePath, headless: headlessMode, args: baseArgs, ignoreDefaultArgs };
 }
 
 export function isIntermediateAuthUrl(url: string): boolean {
