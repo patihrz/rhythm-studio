@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { PaginationSchema } from '@pr-worker/shared';
+import { redactSecrets } from '../utils/redact';
 
 const router = Router();
 
@@ -23,7 +24,8 @@ router.get('/', async (req: Request, res: Response) => {
       success: true,
       data: logs.map((l) => ({
         ...l,
-        metadata: l.metadata ? JSON.parse(l.metadata) : undefined,
+        message: String(redactSecrets(l.message)),
+        metadata: l.metadata ? redactSecrets(JSON.parse(l.metadata)) : undefined,
       })),
       total,
       page,

@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { MobileBottomNav } from './MobileBottomNav';
 
 interface AppShellContextValue {
   openMobileNav: () => void;
@@ -21,9 +22,10 @@ export function AppShell() {
     <AppShellContext.Provider value={{ openMobileNav: () => setMobileNavOpen(true) }}>
       <div className="flex min-h-screen lg:h-screen lg:overflow-hidden bg-bg text-ink">
         <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
-        <div className="flex-1 flex flex-col min-w-0 lg:overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 lg:overflow-hidden pb-20 lg:pb-0">
           <Outlet />
         </div>
+        <MobileBottomNav />
       </div>
     </AppShellContext.Provider>
   );

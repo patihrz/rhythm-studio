@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import {
   ApiTestResult,
+  ApiTestReason,
   PR_SOCIAL_API_BASE_URL,
   PR_SOCIAL_BATCH_GET_ORDERS_MAX,
   PR_SOCIAL_BATCH_REPORT_MAX,
@@ -294,43 +295,62 @@ export class PrSocialClient {
 
   public async testConnection(): Promise<ApiTestResult> {
     const start = Date.now();
+    const fail = (reason: ApiTestReason, message: string, status?: number): ApiTestResult => ({
+      success: false,
+      reason,
+      message,
+      latencyMs: Date.now() - start,
+      status,
+    });
+
     try {
       if (this.mockMode) {
         const ping = await MockPrSocialServer.ping();
         return {
           success: true,
-          message: `Connected to PR.Social Mock Engine (${ping.version})`,
+          reason: 'mock',
+          message: `Terhubung ke simulator Mock Engine (${ping.version})`,
           latencyMs: Date.now() - start,
           status: 200,
-          details: ping,
+          details: { mock: true, services: ping.authenticated },
         };
       }
 
-      const healthRes = await this.health();
-      let servicesCount: number | undefined;
-      if (this.token) {
-        const services = await this.getServices();
-        servicesCount = services.length;
+      if (!this.token) {
+        return fail('no_token', 'API key belum diisi.', 401);
       }
 
+      const healthRes = await this.health();
+      if (!healthRes.ok) {
+        return fail('network', 'Jaringan gagal. PR.Social tidak merespons sehat.', 503);
+      }
+
+      const services = await this.getServices();
       return {
-        success: Boolean(healthRes.ok),
-        message: this.token
-          ? `Connected to PR.Social API (${healthRes.version || 'v1'}) — ${servicesCount ?? 0} live services`
-          : `Health OK (${healthRes.version || 'v1'}). Masukkan API Key prsa_ untuk otentikasi penuh.`,
+        success: true,
+        reason: 'connected',
+        message: 'Terhubung',
         latencyMs: Date.now() - start,
         status: 200,
-        details: { ...healthRes, authenticated: Boolean(this.token), servicesCount },
+        details: {
+          version: healthRes.version,
+          authenticated: true,
+          servicesCount: services.length,
+        },
       };
     } catch (err) {
       const apiErr = err instanceof PrSocialApiError ? err : null;
-      return {
-        success: false,
-        message: apiErr ? `[${apiErr.code}] ${apiErr.message}` : err instanceof Error ? err.message : 'Connection failed',
-        latencyMs: Date.now() - start,
-        status: apiErr?.httpStatus ?? 500,
-        details: apiErr?.raw,
-      };
+      if (apiErr && ['api_token_invalid', 'api_key_not_active', 'api_key_blocked'].includes(apiErr.code)) {
+        return fail('wrong_key', 'API key salah', apiErr.httpStatus);
+      }
+      const network =
+        !apiErr ||
+        apiErr.code === 'service_unavailable' ||
+        (err instanceof Error && /network|eai_again|enotfound|econn|timeout/i.test(err.message));
+      if (network) {
+        return fail('network', 'Jaringan gagal', apiErr?.httpStatus ?? 503);
+      }
+      return fail('error', 'Koneksi API gagal. Cek log debug untuk detail teknis.', apiErr?.httpStatus ?? 500);
     }
   }
 

@@ -6,6 +6,18 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+api.interceptors.request.use((config) => {
+  try {
+    const pin = sessionStorage.getItem('rhythm_panel_pin');
+    if (pin) {
+      config.headers['x-panel-pin'] = pin;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return config;
+});
+
 api.interceptors.response.use(
   (res) => res,
   (err) => {

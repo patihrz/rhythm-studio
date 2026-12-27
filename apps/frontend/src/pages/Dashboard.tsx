@@ -176,6 +176,65 @@ export function Dashboard() {
           </div>
         )}
 
+        {stats.limitWarning && (
+          <div className="rounded-[18px] bg-status-warn-bg text-status-warn px-4 py-3 text-xs sm:text-sm font-medium">
+            {stats.limitWarning}
+          </div>
+        )}
+
+        <section className="rhythm-card p-5 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs sm:text-sm">
+          <div>
+            <div className="text-muted">{t.dashboard.apiConnLabel}</div>
+            <div className={cn('font-medium mt-1', stats.apiConnected ? 'text-emerald-text' : 'text-status-danger')}>
+              {stats.apiConnected ? t.apiManager.connected : t.topbar.apiOffline}
+            </div>
+            <div className="text-[11px] text-muted mt-1">
+              {t.dashboard.lastCheckLabel}:{' '}
+              {stats.apiLastCheckedAt
+                ? format(new Date(stats.apiLastCheckedAt), 'dd/MM HH:mm')
+                : t.dashboard.neverChecked}
+            </div>
+          </div>
+          <div>
+            <div className="text-muted">{t.dashboard.igStatusLabel}</div>
+            <div className="font-medium mt-1 text-ink">
+              {t.dashboard.igStatusValue
+                .replace('{linked}', String(stats.linkedAccounts ?? 0))
+                .replace('{ready}', String(stats.loggedInAccounts ?? 0))
+                .replace('{confirmed}', String(stats.confirmedAccounts ?? 0))}
+            </div>
+          </div>
+          <div>
+            <div className="text-muted">{t.dashboard.activeOrdersLabel}</div>
+            <div className="font-mono font-semibold mt-1">{stats.activeOrders ?? stats.pendingTasks}</div>
+            <div className="text-[11px] text-muted mt-1">
+              {t.dashboard.completedTodayLabel}: {stats.completedToday ?? stats.settledOrdersToday ?? 0}
+            </div>
+          </div>
+          <div>
+            <div className="text-muted">{t.dashboard.officialBalanceLabel}</div>
+            <div className="font-medium mt-1">{t.dashboard.unavailable}</div>
+            <div className="text-[11px] text-muted mt-1">
+              {t.dashboard.localEarnTodayLabel}: ${(stats.localEarnedToday ?? stats.earnedToday ?? 0).toFixed(4)}
+            </div>
+            <div className="text-[11px] text-muted">
+              {t.dashboard.localEarnTotalLabel}: ${(stats.localEarnedTotal ?? 0).toFixed(4)}
+            </div>
+          </div>
+          <div className="col-span-2">
+            <div className="text-muted">{t.dashboard.apiQuotaLabel}</div>
+            <div className="font-medium mt-1">{t.dashboard.unavailable}</div>
+          </div>
+          <div className="col-span-2">
+            <div className="text-muted">{t.dashboard.accountQuotaLabel}</div>
+            <div className="font-medium mt-1">
+              {stats.accountLimits
+                ? `${t.dashboard.likeHourLeft} ${stats.accountLimits.likeHourRemaining ?? t.dashboard.unavailable} · ${t.dashboard.followHourLeft} ${stats.accountLimits.followHourRemaining ?? t.dashboard.unavailable}`
+                : t.dashboard.unavailable}
+            </div>
+          </div>
+        </section>
+
         {/* Asymmetric Top 4-Card Row */}
         <section
           aria-label="Ringkasan utama"

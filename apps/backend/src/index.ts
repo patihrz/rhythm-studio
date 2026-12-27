@@ -7,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 import { config } from './config';
 import { initSocket } from './socket';
 import { errorHandler } from './middleware/errorHandler';
+import { requirePanelAccess } from './middleware/panelAccess';
 import healthRouter from './routes/health';
 import statsRouter from './routes/stats';
 import workerRouter from './routes/worker';
@@ -17,17 +18,26 @@ import accountsRouter from './routes/accounts';
 import tasksRouter from './routes/tasks';
 import browserRouter from './routes/browser';
 import analyticsRouter from './routes/analytics';
+import panelRouter from './routes/panel';
 import prisma from './db';
 import { PrSocialOrchestrator } from './services/prSocialOrchestrator';
 import { SettingsService } from './services/settingsService';
 import { AccountSessionService } from './services/accountSessionService';
 import { WorkerState } from '@pr-worker/shared';
+import { isAllowedCorsOrigin } from './utils/lanAccess';
 
 const app = express();
 
 // ── Security middleware ─────────────────────────────────────
 app.use(helmet());
-app.use(cors({ origin: config.cors.origin, credentials: true }));
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      callback(null, isAllowedCorsOrigin(origin));
+    },
+    credentials: true,
+  })
+);
 app.use(
   rateLimit({
     windowMs: 60_000,
@@ -42,6 +52,8 @@ app.use(express.urlencoded({ extended: true }));
 
 // ── Routes ──────────────────────────────────────────────────
 app.use('/health', healthRouter);
+app.use('/api/v1/panel', panelRouter);
+app.use('/api/v1', requirePanelAccess);
 app.use('/api/v1/stats', statsRouter);
 app.use('/api/v1/worker', workerRouter);
 app.use('/api/v1/activity', activityRouter);
@@ -68,6 +80,9 @@ let orchestratorInterval: ReturnType<typeof setInterval> | null = null;
 
 async function runOrchestratorTick() {
   try {
+    await PrSocialOrchestrator.refreshConnectionIfStale().catch(() => {});
+    await PrSocialOrchestrator.refreshOnCheckOrders().catch(() => {});
+
     const worker = await prisma.worker.findFirst({ orderBy: { createdAt: 'desc' } });
     if (worker?.state === WorkerState.RUNNING) {
       const settings = await SettingsService.getSettings();

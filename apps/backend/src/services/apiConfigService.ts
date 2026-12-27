@@ -1,6 +1,8 @@
 import prisma from '../db';
 import { config } from '../config';
 import { PrSocialClient } from './prSocialClient';
+import { SettingsService } from './settingsService';
+import { redactSecrets } from '../utils/redact';
 import { ApiConfigResponse, ApiTestResult, PR_SOCIAL_API_BASE_URL } from '@pr-worker/shared';
 
 function parseMockFlag(metadata?: string | null): boolean | undefined {
@@ -169,16 +171,27 @@ export class ApiConfigService {
     }
 
     const result = await testClient.testConnection();
+    const safeResult: ApiTestResult = {
+      ...result,
+      details: result.details ? (redactSecrets(result.details) as Record<string, unknown>) : undefined,
+    };
+
+    await SettingsService.setApiCheckStatus({
+      ok: safeResult.success,
+      checkedAt: new Date().toISOString(),
+      message: safeResult.message,
+      reason: safeResult.reason || (safeResult.success ? 'connected' : 'error'),
+    });
 
     await prisma.activityLog.create({
       data: {
-        level: result.success ? 'INFO' : 'WARN',
+        level: safeResult.success ? 'INFO' : 'WARN',
         source: 'api',
-        message: `Uji Koneksi API: ${result.message} (${result.latencyMs}ms)`,
-        metadata: JSON.stringify(result.details || {}),
+        message: `Uji koneksi API: ${safeResult.message}${safeResult.latencyMs != null ? ` (${safeResult.latencyMs}ms)` : ''}`,
+        metadata: JSON.stringify(redactSecrets({ reason: safeResult.reason, latencyMs: safeResult.latencyMs })),
       },
     });
 
-    return result;
+    return safeResult;
   }
 }

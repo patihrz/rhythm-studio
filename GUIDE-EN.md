@@ -18,7 +18,7 @@ Whereas a single-browser extension works inside the PR.Social website for one se
 ### Step 2: Download & Open the Folder
 > **Important on Windows:** Avoid placing the folder inside **OneDrive** (OneDrive syncing can lock SQLite files). Extract to a clean local path like `C:\rhythm-studio`, and make sure your terminal is opened in the **root folder** containing `package.json` (**not** inside the `apps` subfolder).
 
-- **Option A (ZIP archive):** download the latest `rhythm-studio-v1.0.1.zip` and extract it to `C:\rhythm-studio`. *(Verify checksum in PowerShell: `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip`.)* If Rhythm Studio is already installed, do not blindly overwrite the old folder — follow **[UPDATE-EN.md](./UPDATE-EN.md)**.
+- **Option A (ZIP archive):** download the latest `rhythm-studio-v1.0.2.zip` and extract it to `C:\rhythm-studio`. *(Verify checksum in PowerShell: `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.2.zip`.)* If Rhythm Studio is already installed, do not blindly overwrite the old folder — follow **[UPDATE-EN.md](./UPDATE-EN.md)**.
 - **Option B (Git):**
   ```powershell
   cd C:\
@@ -153,8 +153,12 @@ npm run dev:frontend
 
 ### Method 2: Remote Control from Android / iPhone (Engine on PC or VPS)
 If Rhythm Studio is running on your home PC or a VPS:
-1. Connect your phone and PC to the **same Wi-Fi** (or use **Tailscale / Cloudflare Tunnel** remotely).
-2. Open `http://<PC-IP>:5173` on your phone browser (Safari/Chrome) to start, pause, stop, or inspect orders and quotas anytime.
+1. On the PC, open **Settings** and save a **phone access PIN**. Phone access stays locked until a PIN is set.
+2. Connect your phone and PC to the **same Wi-Fi**.
+3. Open `http://<PC-IP>:5173` on the phone browser and enter the PIN.
+4. You can start, pause, or stop the worker and inspect orders, local earnings notes, account limits, and logs.
+
+For remote access, use **Tailscale** only. Do not expose the panel to the public internet, and do not use a tunnel without a password/PIN.
 
 ---
 

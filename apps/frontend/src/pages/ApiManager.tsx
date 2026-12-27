@@ -20,9 +20,11 @@ export function ApiManager() {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<ApiTestResult | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  const [lastCheckAt, setLastCheckAt] = useState<string | null>(null);
 
   useEffect(() => {
     loadConfig();
+    api.get('/stats').then((res) => setLastCheckAt(res.data?.data?.apiLastCheckedAt || null)).catch(() => {});
   }, []);
 
   async function loadConfig() {
@@ -85,11 +87,18 @@ export function ApiManager() {
       }
 
       const res = await api.post('/api-config/test', payload);
-      setTestResult(res.data.data);
-      showToast(
-        res.data.success ? t.apiManager.testSuccess : res.data.data?.message || t.apiManager.testFail,
-        !res.data.success
-      );
+      const result = res.data.data as ApiTestResult;
+      setTestResult(result);
+      setLastCheckAt(new Date().toISOString());
+      const label =
+        result.reason === 'connected' || result.reason === 'mock'
+          ? t.apiManager.connected
+          : result.reason === 'wrong_key'
+            ? t.apiManager.wrongKey
+            : result.reason === 'network'
+              ? t.apiManager.networkFail
+              : result.message || t.apiManager.testFail;
+      showToast(label, !result.success);
     } catch {
       showToast(t.apiManager.testFail, true);
     } finally {
@@ -139,11 +148,16 @@ export function ApiManager() {
         <form onSubmit={handleSave} className="rhythm-card p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
             <h3 className="font-display text-base font-bold text-ink">PR.Social Worker API v1</h3>
-            <span className={config?.hasToken ? 'badge-success font-mono' : 'badge-warn'}>
-              {config?.hasToken
-                ? `${t.apiManager.configuredBadge}: ${config.maskedToken}`
-                : t.apiManager.unconfiguredBadge}
-            </span>
+            <div className="flex flex-col items-end gap-1">
+              <span className={config?.hasToken ? 'badge-success font-mono' : 'badge-warn'}>
+                {config?.hasToken
+                  ? `${t.apiManager.configuredBadge}: ${config.maskedToken}`
+                  : t.apiManager.unconfiguredBadge}
+              </span>
+              <span className="text-[11px] text-muted">
+                {t.apiManager.lastCheckLabel}: {lastCheckAt ? new Date(lastCheckAt).toLocaleString() : '—'}
+              </span>
+            </div>
           </div>
 
           {loading ? (
@@ -252,10 +266,8 @@ export function ApiManager() {
                 <span className="font-mono text-xs text-muted">{testResult.latencyMs}ms</span>
               )}
             </div>
-            {testResult.details && (
-              <pre className="p-3.5 rounded-[14px] bg-surface-subtle text-[11px] font-mono overflow-x-auto text-ink">
-                {JSON.stringify(testResult.details, null, 2)}
-              </pre>
+            {typeof testResult.details?.servicesCount === 'number' && (
+              <p className="text-xs text-muted">{String(testResult.details.servicesCount)}</p>
             )}
           </div>
         )}

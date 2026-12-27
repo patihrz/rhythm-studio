@@ -21,6 +21,8 @@ export function Settings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [panelPin, setPanelPin] = useState('');
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -193,6 +195,38 @@ export function Settings() {
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="rhythm-card p-6 space-y-3">
+            <h3 className="font-display text-base font-bold text-ink">{t.settings.pinTitle}</h3>
+            <p className="text-xs text-muted leading-relaxed">{t.settings.pinDesc}</p>
+            <input
+              type="password"
+              value={panelPin}
+              onChange={(e) => setPanelPin(e.target.value)}
+              placeholder={t.settings.pinPlaceholder}
+              className="rhythm-input text-xs sm:text-sm"
+            />
+            <button
+              type="button"
+              className="btn-forest text-xs sm:text-sm"
+              onClick={async () => {
+                try {
+                  await api.post('/panel/pin', { pin: panelPin });
+                  setPanelPin('');
+                  setPinNotice(t.settings.pinSaved);
+                } catch (err: unknown) {
+                  setPinNotice(err instanceof Error ? err.message : t.panel.pinWrong);
+                }
+              }}
+            >
+              {t.settings.pinSaveBtn}
+            </button>
+            {pinNotice && <p className="text-xs text-muted">{pinNotice}</p>}
+            <div className="pt-3 border-t border-border">
+              <div className="text-xs font-medium text-ink">{t.settings.lanHelpTitle}</div>
+              <p className="text-xs text-muted mt-1 leading-relaxed">{t.settings.lanHelpDesc}</p>
             </div>
           </div>
 

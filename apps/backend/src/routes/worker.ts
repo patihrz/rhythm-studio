@@ -73,7 +73,7 @@ router.post('/start', async (_req: Request, res: Response) => {
     let worker = await prisma.worker.findFirst();
     if (!worker) {
       worker = await prisma.worker.create({
-        data: { state: WorkerState.RUNNING, concurrency: 2, startedAt: new Date() },
+        data: { state: WorkerState.RUNNING, concurrency: 5, startedAt: new Date() },
       });
     } else {
       worker = await prisma.worker.update({

@@ -20,7 +20,7 @@ Kalau **Rhythm Extension** (ekstensi IG) bekerja langsung di halaman web PR.Soci
 ### Langkah 2: Unduh & Buka Folder Rhythm Studio
 > **Penting untuk pengguna Windows:** jangan taruh folder di dalam **OneDrive** (karena sinkronisasi OneDrive sering mengunci file database SQLite). Taruh di folder luar yang sederhana seperti `C:\rhythm-studio`, dan pastikan terminal dibuka di **folder utama** yang langsung berisi `package.json` (**bukan** di subfolder `apps`).
 
-- **Cara A (Pakai `.zip`):** unduh file `rhythm-studio-v1.0.1.zip` terbaru lalu ekstrak ke `C:\rhythm-studio`. Cek keaslian di PowerShell dengan `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip`. Jika Rhythm Studio sudah terpasang, jangan ekstrak dengan cara yang menimpa data lama secara buta — ikuti **[UPDATE-ID.md](./UPDATE-ID.md)**.
+- **Cara A (Pakai `.zip`):** unduh file `rhythm-studio-v1.0.2.zip` terbaru lalu ekstrak ke `C:\rhythm-studio`. Cek keaslian di PowerShell dengan `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.2.zip`. Jika Rhythm Studio sudah terpasang, jangan ekstrak dengan cara yang menimpa data lama secara buta — ikuti **[UPDATE-ID.md](./UPDATE-ID.md)**.
 - **Cara B (Pakai Git):**
   ```powershell
   cd C:\
@@ -160,9 +160,12 @@ npm run dev:frontend
 
 ### Metode 2: HP Hanya untuk Pantau & Kontrol (Bot Jalan di PC / VPS)
 Kalau kamu sudah menyalakan Rhythm Studio di Laptop/PC atau VPS:
-1. Hubungkan HP (Android atau iPhone/iPad) dan Laptop ke **Wi-Fi yang sama** (atau pakai **Tailscale / Cloudflare Tunnel** jika dari luar rumah).
-2. Buka browser HP ke `http://<IP-LAPTOP>:5173`.
-3. Kamu bisa **Mulai / Jeda / Stop worker**, cek akun, dan lihat grafik real-time langsung dari HP sementara proses beratnya berjalan aman di Laptop/PC.
+1. Di laptop, buka **Pengaturan** → simpan **PIN akses HP**. Tanpa PIN, akses dari HP dikunci.
+2. Hubungkan HP (Android atau iPhone/iPad) dan Laptop ke **Wi-Fi yang sama**.
+3. Buka browser HP ke `http://<IP-LAPTOP>:5173`, lalu masukkan PIN.
+4. Kamu bisa **Mulai / Jeda / Stop worker**, lihat order, saldo/catatan lokal, batas akun, dan log dari HP.
+
+Akses jarak jauh hanya lewat **Tailscale** (jaringan privat). Jangan buka panel ke internet publik, dan jangan pakai tunnel tanpa kata sandi/PIN.
 
 ---
 

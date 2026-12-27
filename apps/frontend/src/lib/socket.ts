@@ -5,12 +5,16 @@ type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 let socket: AppSocket | null = null;
 
+function socketUrl(): string {
+  if (typeof window !== 'undefined') {
+    return window.location.origin;
+  }
+  return 'http://localhost:3000';
+}
+
 export function getSocket(): AppSocket {
   if (!socket) {
-    const wsUrl =
-      (import.meta as unknown as { env?: { VITE_WS_URL?: string } }).env?.VITE_WS_URL ||
-      'http://localhost:3000';
-    socket = io(wsUrl, {
+    socket = io(socketUrl(), {
       transports: ['polling', 'websocket'],
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1500,

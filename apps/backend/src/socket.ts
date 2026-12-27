@@ -5,9 +5,9 @@ import {
   SOCKET_EVENTS,
   ServerToClientEvents,
 } from '@pr-worker/shared';
-import { config } from './config';
 import prisma from './db';
 import { StatsService } from './services/statsService';
+import { isAllowedCorsOrigin } from './utils/lanAccess';
 
 let io: SocketIOServer<ClientToServerEvents, ServerToClientEvents> | null = null;
 
@@ -16,7 +16,9 @@ export function initSocket(
 ): SocketIOServer<ClientToServerEvents, ServerToClientEvents> {
   io = new SocketIOServer(httpServer, {
     cors: {
-      origin: config.cors.origin,
+      origin: (origin, callback) => {
+        callback(null, isAllowedCorsOrigin(origin));
+      },
       methods: ['GET', 'POST'],
     },
     transports: ['websocket', 'polling'],

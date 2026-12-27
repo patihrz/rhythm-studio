@@ -13,6 +13,8 @@ import { SettingsService } from './settingsService';
 import { QueueService, VerifiedTaskResult } from './queueService';
 import { normalizeIgUsername } from './accountSessionService';
 import { broadcastStats, emitSocketEvent } from '../socket';
+import { isAuthErrorCode, simplePrSocialReason } from '../utils/prSocialMessages';
+import { WorkerState } from '@pr-worker/shared';
 
 export class PrSocialOrchestrator {
   private static pullLock = false;
@@ -21,6 +23,7 @@ export class PrSocialOrchestrator {
   private static lastPullWarnMsg = '';
   private static lastPullWarnAt = 0;
   private static postConfirmCooldownUntilMs = 0;
+  private static lastOnCheckRefreshAt = 0;
 
   // ─────────────────────────────────────────────
   //  Rolling 1h & 24h Quota Helpers (from extension-ig)
@@ -622,9 +625,17 @@ export class PrSocialOrchestrator {
       if (!client.hasToken() && !client.mockMode) {
         return { pulled: 0, ignored: 0, errors: ['API token prsa_ belum dikonfigurasi.'] };
       }
+      const pullPauseUntil = await SettingsService.getPullPauseUntil();
+      if (pullPauseUntil > Date.now()) {
+        const rem = Math.ceil((pullPauseUntil - Date.now()) / 1000);
+        return { pulled: 0, ignored: 0, errors: [`Pengambilan order dijeda ${rem}s karena batas API.`] };
+      }
       if (client.isCoolingDown()) {
         const rem = Math.ceil(client.getCooldownRemainingMs() / 1000);
-        return { pulled: 0, ignored: 0, errors: [`Global API cooldown aktif (${rem}s).`] };
+        if (rem >= 60) {
+          await SettingsService.setPullPauseUntil(Date.now() + rem * 1000);
+        }
+        return { pulled: 0, ignored: 0, errors: [`Batas API aktif. Pengambilan order dijeda ${rem}s.`] };
       }
 
       const settings = await SettingsService.getSettings();
@@ -725,7 +736,7 @@ export class PrSocialOrchestrator {
             settings,
             hasExtension
           );
-          if (check.eligible) {
+          if (check.eligible && !this.isAccountNearOfficialLimit(acc.serverLimitsJson, actionType)) {
             freeEligibleAccounts.push(acc);
           }
         }
@@ -746,6 +757,12 @@ export class PrSocialOrchestrator {
               const single = await client.getOrderSingle(remoteSid, acc.username);
               const order = single.response;
               if (!order) continue;
+
+              if (await this.hasExistingExternalOrder(order.id)) {
+                await client.ignoreOrder(order.id, acc.username).catch(() => {});
+                ignored++;
+                continue;
+              }
 
               await prisma.task.create({
                 data: {
@@ -835,6 +852,12 @@ export class PrSocialOrchestrator {
                 continue;
               }
 
+              if (await this.hasExistingExternalOrder(o.order_id)) {
+                await client.ignoreOrder(o.order_id, cleanAcc).catch(() => {});
+                ignored++;
+                continue;
+              }
+
               await prisma.task.create({
                 data: {
                   serviceId: srv.id,
@@ -866,9 +889,10 @@ export class PrSocialOrchestrator {
             }
           } catch (err) {
             if (err instanceof PrSocialApiError) {
-              const rawSuffix =
-                err.raw && Object.keys(err.raw).length > 0 ? ` raw=${JSON.stringify(err.raw)}` : '';
-              errors.push(`[${srv.name}] ${err.code}: ${err.message}${rawSuffix}`);
+              errors.push(simplePrSocialReason(err.code, `[${srv.name}] permintaan ditolak`));
+              if (err.code === 'flood' && err.retryAfterSec) {
+                await SettingsService.setPullPauseUntil(Date.now() + err.retryAfterSec * 1000);
+              }
               if (err.code === 'account_not_confirmed') {
                 await this.enqueueConfirmPostIfReady(undefined, true).catch(() => {});
               } else if (err.code === 'empty' && actionType === 'like') {
@@ -891,6 +915,12 @@ export class PrSocialOrchestrator {
         });
         emitSocketEvent(SOCKET_EVENTS.ORDERS_UPDATE, { pulled, ignored });
         await broadcastStats();
+      }
+
+      if (pulled > 0) {
+        await SettingsService.setApiErrorStreak(0);
+      } else if (errors.length > 0 && !errors.every((e) => /tidak ada order|empty/i.test(e))) {
+        await this.noteApiFailure(errors.join(' | '));
       }
     } finally {
       this.pullLock = false;
@@ -1171,8 +1201,9 @@ export class PrSocialOrchestrator {
           const msg = err instanceof PrSocialApiError ? err.code : 'report_error';
           await prisma.task.update({
             where: { id: t.id },
-            data: { reportStatus: 'error', errorMsg: `PR.Social check error: ${msg}` },
+            data: { reportStatus: 'error', errorMsg: simplePrSocialReason(msg) },
           });
+          await this.noteApiFailure(simplePrSocialReason(msg));
           return { settled: 0 };
         }
       }
@@ -1224,16 +1255,17 @@ export class PrSocialOrchestrator {
             where: { id: matchedTask.id },
             data: {
               reportStatus: 'error',
-              errorMsg: `Report error: ${item.error || 'unknown'}`,
+              errorMsg: simplePrSocialReason(item.error),
             },
           });
           await prisma.activityLog.create({
             data: {
               level: LogLevel.WARN,
               source: 'api',
-              message: `Report ditolak untuk #${item.order_id} (@${item.account}): ${item.error}`,
+              message: `Pengiriman #${item.order_id} (@${item.account}) ditolak: ${simplePrSocialReason(item.error)}`,
             },
           });
+          await this.noteApiFailure(simplePrSocialReason(item.error));
         }
       }
 
@@ -1279,12 +1311,154 @@ export class PrSocialOrchestrator {
     return expiring.length;
   }
 
+  private static isAccountNearOfficialLimit(
+    serverLimitsJson: string | null | undefined,
+    actionType: 'follow' | 'like'
+  ): boolean {
+    if (!serverLimitsJson) return false;
+    try {
+      const lim = JSON.parse(serverLimitsJson) as {
+        like?: { hour?: { used: number; cap: number }; day?: { used: number; cap: number }; wait?: number };
+        follow?: { hour?: { used: number; cap: number }; day?: { used: number; cap: number }; wait?: number };
+      };
+      const action = actionType === 'like' ? lim.like : lim.follow;
+      if (!action) return false;
+      if ((action.wait || 0) > 0) return true;
+      const hourLeft = action.hour && action.hour.cap > 0 ? action.hour.cap - action.hour.used : null;
+      const dayLeft = action.day && action.day.cap > 0 ? action.day.cap - action.day.used : null;
+      return hourLeft === 0 || dayLeft === 0;
+    } catch {
+      return false;
+    }
+  }
+
+  private static async hasExistingExternalOrder(orderId: number): Promise<boolean> {
+    const existing = await prisma.task.findFirst({
+      where: { externalOrderId: orderId },
+      select: { id: true },
+    });
+    return Boolean(existing);
+  }
+
+  private static async noteApiFailure(detail: string): Promise<void> {
+    const next = (await SettingsService.getApiErrorStreak()) + 1;
+    await SettingsService.setApiErrorStreak(next);
+    if (next < 3) return;
+
+    const reason = `Worker dijeda: API PR.Social gagal beruntun (${next}x). ${detail}`.slice(0, 300);
+    const worker = await prisma.worker.findFirst();
+    if (worker && worker.state === WorkerState.RUNNING) {
+      await prisma.worker.update({
+        where: { id: worker.id },
+        data: { state: WorkerState.PAUSED },
+      });
+    }
+    await SettingsService.setPauseReason(reason);
+    await prisma.activityLog.create({
+      data: { level: LogLevel.WARN, source: 'api', message: reason },
+    });
+    await broadcastStats();
+  }
+
+  public static async refreshConnectionIfStale(maxAgeMs = 60_000): Promise<void> {
+    const last = await SettingsService.getApiCheckStatus();
+    if (last && Date.now() - Date.parse(last.checkedAt) < maxAgeMs) return;
+    const client = await ApiConfigService.getClient();
+    if (!client.hasToken() && !client.mockMode) return;
+    const result = await ApiConfigService.testConnection();
+    if (!result.success && (result.reason === 'wrong_key' || result.reason === 'network')) {
+      await this.noteApiFailure(result.message);
+    } else if (result.success) {
+      await SettingsService.setApiErrorStreak(0);
+    }
+  }
+
+  public static async refreshOnCheckOrders(): Promise<void> {
+    const now = Date.now();
+    if (now - this.lastOnCheckRefreshAt < 45_000) return;
+    this.lastOnCheckRefreshAt = now;
+
+    const client = await ApiConfigService.getClient();
+    if (!client.hasToken() && !client.mockMode) return;
+
+    const minAge = new Date(Date.now() - 3 * 60_000);
+    const tasks = await prisma.task.findMany({
+      where: {
+        status: TaskStatus.COMPLETED,
+        reportStatus: 'on_check',
+        externalOrderId: { not: null },
+        assignedAccount: { not: null },
+        completedAt: { lte: minAge },
+      },
+      take: 50,
+    });
+    if (tasks.length === 0) return;
+
+    try {
+      const reportRes = await client.reportOrders(
+        tasks.map((t) => ({
+          order_id: t.externalOrderId!,
+          account: t.assignedAccount!,
+        }))
+      );
+
+      for (const item of reportRes.results ?? []) {
+        const matched = tasks.find(
+          (t) =>
+            t.externalOrderId === item.order_id &&
+            t.assignedAccount?.toLowerCase() === item.account.toLowerCase()
+        );
+        if (!matched) continue;
+
+        if (item.ok) {
+          const status = item.status === 'on_check' ? 'on_check' : 'settled';
+          if (status !== matched.reportStatus) {
+            await prisma.task.update({
+              where: { id: matched.id },
+              data: { reportStatus: status, reward: item.reward ?? matched.reward },
+            });
+          }
+          continue;
+        }
+
+        if (item.error === 'order_not_taken') {
+          const ageMs = matched.completedAt ? Date.now() - matched.completedAt.getTime() : 0;
+          if (ageMs < 10 * 60_000) {
+            continue;
+          }
+          await prisma.task.update({
+            where: { id: matched.id },
+            data: {
+              reportStatus: 'checked',
+              errorMsg: simplePrSocialReason('order_not_taken'),
+            },
+          });
+          continue;
+        }
+
+        await prisma.task.update({
+          where: { id: matched.id },
+          data: {
+            reportStatus: 'error',
+            errorMsg: simplePrSocialReason(item.error),
+          },
+        });
+      }
+    } catch (err) {
+      const code = err instanceof PrSocialApiError ? err.code : 'report_error';
+      if (isAuthErrorCode(code) || code === 'service_unavailable') {
+        await this.noteApiFailure(simplePrSocialReason(code));
+      }
+    }
+  }
+
   /**
    * Periodic orchestration tick while Worker is RUNNING
    */
   public static async autoTickForWorker(desiredBatchSize = 50) {
     await this.sweepExpiringOrders().catch(() => {});
     await this.settleCompletedOrders().catch(() => {});
+    await this.refreshOnCheckOrders().catch(() => {});
 
     // Periodically poll account confirmation state every ~60s if any account is unconfirmed
     const now = Date.now();

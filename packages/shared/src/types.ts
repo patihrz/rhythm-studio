@@ -444,12 +444,37 @@ export interface ApiConfigResponse {
   updatedAt?: string;
 }
 
+export type ApiTestReason =
+  | 'connected'
+  | 'wrong_key'
+  | 'network'
+  | 'no_token'
+  | 'mock'
+  | 'error';
+
 export interface ApiTestResult {
   success: boolean;
   message: string;
   latencyMs?: number;
   status?: number;
+  reason?: ApiTestReason;
   details?: Record<string, unknown>;
+}
+
+export interface ApiCheckStatus {
+  ok: boolean;
+  checkedAt: string;
+  message: string;
+  reason: ApiTestReason;
+}
+
+export interface AccountLimitSummary {
+  accountsChecked: number;
+  likeHourRemaining: number | null;
+  followHourRemaining: number | null;
+  likeDayRemaining: number | null;
+  followDayRemaining: number | null;
+  nearLimit: boolean;
 }
 
 export interface PrSocialService {
@@ -523,6 +548,20 @@ export interface DashboardStats {
   browserConnected: boolean;
   uptime: number;
   apiConnected?: boolean;
+  apiLastCheckedAt?: string | null;
+  apiLastCheckMessage?: string | null;
+  apiLastCheckReason?: ApiTestReason | null;
+  officialBalance?: number | null;
+  officialBalanceAvailable?: boolean;
+  apiRequestRemaining?: number | null;
+  apiRequestRemainingAvailable?: boolean;
+  localEarnedToday?: number;
+  localEarnedTotal?: number;
+  completedToday?: number;
+  completedTotal?: number;
+  activeOrders?: number;
+  accountLimits?: AccountLimitSummary | null;
+  limitWarning?: string | null;
   mockMode?: boolean;
   linkedAccounts?: number;
   confirmedAccounts?: number;

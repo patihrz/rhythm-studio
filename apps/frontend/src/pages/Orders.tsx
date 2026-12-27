@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Task, TaskStatus } from '@pr-worker/shared';
+import { taskLifecycle, LifecycleKey } from '@/lib/orderLifecycle';
 import {
   Search,
   RefreshCw,
@@ -112,36 +113,27 @@ export function Orders() {
     await fetchTasks();
   }
 
-  function renderLocalStatus(status: TaskStatus) {
-    switch (status) {
-      case TaskStatus.COMPLETED:
-        return <span className="badge-success">{status}</span>;
-      case TaskStatus.PROCESSING:
-        return <span className="badge-info">{status}</span>;
-      case TaskStatus.FAILED:
-        return <span className="badge-danger">{status}</span>;
-      case TaskStatus.CANCELLED:
-        return <span className="badge-muted">{status}</span>;
-      default:
-        return <span className="badge-warn">{status}</span>;
-    }
+  function lifecycleLabel(key: LifecycleKey) {
+    const map = {
+      waiting: t.orders.lifeWaiting,
+      working: t.orders.lifeWorking,
+      sent: t.orders.lifeSent,
+      checking: t.orders.lifeChecking,
+      approved: t.orders.lifeApproved,
+      rejected: t.orders.lifeRejected,
+      cancelled: t.orders.lifeCancelled,
+    };
+    return map[key];
   }
 
-  function renderReportStatus(reportStatus?: string | null) {
-    switch (reportStatus) {
-      case 'settled':
-        return <span className="badge-success">settled</span>;
-      case 'on_check':
-        return <span className="badge-info">on_check</span>;
-      case 'ignored':
-        return <span className="badge-muted">ignored</span>;
-      case 'cancelled':
-        return <span className="badge-danger">cancelled</span>;
-      case 'error':
-        return <span className="badge-danger">error</span>;
-      default:
-        return <span className="badge-warn">pending</span>;
-    }
+  function renderLifecycle(task: Task) {
+    const key = taskLifecycle(task);
+    const label = lifecycleLabel(key);
+    if (key === 'approved') return <span className="badge-success">{label}</span>;
+    if (key === 'working' || key === 'checking' || key === 'sent') return <span className="badge-info">{label}</span>;
+    if (key === 'rejected') return <span className="badge-danger">{label}</span>;
+    if (key === 'cancelled') return <span className="badge-muted">{label}</span>;
+    return <span className="badge-warn">{label}</span>;
   }
 
   const statusChips = [
@@ -254,8 +246,57 @@ export function Orders() {
           <span className="text-xs font-mono text-muted">Total: {total}</span>
         </div>
 
+        {/* Mobile order cards */}
+        <div className="md:hidden space-y-3">
+          {loading ? (
+            <div className="rhythm-card py-10 flex justify-center">
+              <Loader2 size={20} className="animate-spin text-muted" />
+            </div>
+          ) : tasks.length === 0 ? (
+            <div className="rhythm-card py-10 text-center text-muted text-sm">{t.orders.noOrders}</div>
+          ) : (
+            tasks.map((task) => {
+              const target = task.targetUrl || String(task.payload?.targetUrl || '-');
+              const ttlLeftSec = task.expiresAt
+                ? Math.max(0, Math.round((new Date(task.expiresAt).getTime() - nowTick) / 1000))
+                : null;
+              return (
+                <div key={task.id} className="rhythm-card p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono font-semibold text-ink">
+                        {task.externalOrderId ? `#${task.externalOrderId}` : task.id.slice(-8)}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span className="badge-info capitalize">{task.action || 'follow'}</span>
+                        {renderLifecycle(task)}
+                      </div>
+                    </div>
+                    <div className="font-mono text-xs font-semibold text-emerald-text">
+                      ${(task.reward ?? 0).toFixed(4)}
+                    </div>
+                  </div>
+                  <div className="text-xs font-mono text-muted break-all">{target}</div>
+                  <div className="text-xs text-ink">
+                    {task.assignedAccount ? `@${task.assignedAccount}` : '-'}
+                    {ttlLeftSec !== null ? ` · ${Math.floor(ttlLeftSec / 60)}m ${ttlLeftSec % 60}s` : ''}
+                  </div>
+                  {task.errorMsg && <div className="text-[11px] text-muted">{task.errorMsg}</div>}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTask(task)}
+                    className="btn-surface w-full text-xs"
+                  >
+                    {t.orders.inspectBtn}
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+
         {/* Orders Table */}
-        <div className="rhythm-card p-4 sm:p-5 overflow-hidden">
+        <div className="rhythm-card p-4 sm:p-5 overflow-hidden hidden md:block">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -297,7 +338,7 @@ export function Orders() {
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="badge-info capitalize">{task.action || 'follow'}</span>
-                            {renderLocalStatus(task.status)}
+                            {renderLifecycle(task)}
                           </div>
                         </td>
 
@@ -337,7 +378,20 @@ export function Orders() {
                           )}
                         </td>
 
-                        <td className="py-3.5 px-3">{renderReportStatus(task.reportStatus)}</td>
+                        <td className="py-3.5 px-3">
+                          {renderLifecycle(task)}
+                          {task.errorMsg && (
+                            <div
+                              className={cn(
+                                'text-[11px] mt-1 max-w-[180px] truncate',
+                                task.reportStatus === 'checked' ? 'text-muted' : 'text-status-danger'
+                              )}
+                              title={task.errorMsg}
+                            >
+                              {task.errorMsg}
+                            </div>
+                          )}
+                        </td>
 
                         <td className="py-3.5 px-3">
                           <div className="flex items-center justify-end gap-1.5">
@@ -351,7 +405,8 @@ export function Orders() {
                             </button>
 
                             {(task.status === TaskStatus.FAILED ||
-                              task.status === TaskStatus.CANCELLED) && (
+                              task.status === TaskStatus.CANCELLED) &&
+                              !task.externalOrderId && (
                                 <button
                                   type="button"
                                   onClick={() => handleRetry(task.id)}

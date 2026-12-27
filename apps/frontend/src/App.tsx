@@ -9,10 +9,12 @@ import { Worker } from '@/pages/Worker';
 import { ApiManager } from '@/pages/ApiManager';
 import { Logs } from '@/pages/Logs';
 import { Settings } from '@/pages/Settings';
+import { PinGate } from '@/components/layout/PinGate';
 
 export default function App() {
   return (
     <BrowserRouter>
+      <PinGate>
       <SocketProvider>
         <Routes>
           <Route element={<AppShell />}>
@@ -27,6 +29,7 @@ export default function App() {
           </Route>
         </Routes>
       </SocketProvider>
+      </PinGate>
     </BrowserRouter>
   );
 }

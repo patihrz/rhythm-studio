@@ -413,6 +413,17 @@ export class QueueService {
    * Re-enqueue failed or cancelled task
    */
   public static async retryTask(taskId: string) {
+    const existing = await prisma.task.findUnique({ where: { id: taskId } });
+    if (!existing) {
+      throw new Error('Task tidak ditemukan');
+    }
+    if (
+      existing.externalOrderId &&
+      ['ignored', 'cancelled', 'error', 'settled', 'on_check', 'checked'].includes(existing.reportStatus)
+    ) {
+      throw new Error('Order ini sudah dikembalikan, ditolak, atau selesai. Tidak diambil ulang.');
+    }
+
     const task = await prisma.task.update({
       where: { id: taskId },
       data: {

@@ -35,6 +35,7 @@ describe('PR.Social API Client & Mock Layer', () => {
     assert.strictEqual(result.success, true);
     assert.ok(typeof result.latencyMs === 'number' && result.latencyMs >= 0);
     assert.ok(result.message.includes('Mock Engine'));
+    assert.strictEqual(result.reason, 'mock');
   });
 
   it('should enforce global & per-service cooldown when cooldown is set', () => {

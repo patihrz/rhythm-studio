@@ -1,9 +1,12 @@
 import prisma from '../db';
-import { SAFETY_DEFAULTS, WorkerOperationalSettings } from '@pr-worker/shared';
+import { ApiCheckStatus, SAFETY_DEFAULTS, WorkerOperationalSettings } from '@pr-worker/shared';
 
 const OPERATIONAL_SETTINGS_KEY = 'operational_settings';
 const RUNTIME_METRICS_KEY = 'runtime_metrics';
 const WORKER_PAUSE_REASON_KEY = 'worker_pause_reason';
+const API_CHECK_STATUS_KEY = 'api_check_status';
+const API_ERROR_STREAK_KEY = 'api_error_streak';
+const PULL_PAUSE_KEY = 'order_pull_pause';
 
 export const DEFAULT_OPERATIONAL_SETTINGS: WorkerOperationalSettings = {
   locale: 'id',
@@ -151,6 +154,52 @@ export class SettingsService {
       where: { key: WORKER_PAUSE_REASON_KEY },
       create: { key: WORKER_PAUSE_REASON_KEY, value: reason },
       update: { value: reason },
+    });
+  }
+
+  public static async getApiCheckStatus(): Promise<ApiCheckStatus | null> {
+    const row = await prisma.systemSetting.findUnique({ where: { key: API_CHECK_STATUS_KEY } });
+    if (!row?.value) return null;
+    try {
+      return JSON.parse(row.value) as ApiCheckStatus;
+    } catch {
+      return null;
+    }
+  }
+
+  public static async setApiCheckStatus(status: ApiCheckStatus): Promise<void> {
+    await prisma.systemSetting.upsert({
+      where: { key: API_CHECK_STATUS_KEY },
+      create: { key: API_CHECK_STATUS_KEY, value: JSON.stringify(status) },
+      update: { value: JSON.stringify(status) },
+    });
+  }
+
+  public static async getApiErrorStreak(): Promise<number> {
+    const row = await prisma.systemSetting.findUnique({ where: { key: API_ERROR_STREAK_KEY } });
+    const n = Number(row?.value || 0);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  public static async setApiErrorStreak(count: number): Promise<void> {
+    await prisma.systemSetting.upsert({
+      where: { key: API_ERROR_STREAK_KEY },
+      create: { key: API_ERROR_STREAK_KEY, value: String(Math.max(0, count)) },
+      update: { value: String(Math.max(0, count)) },
+    });
+  }
+
+  public static async getPullPauseUntil(): Promise<number> {
+    const row = await prisma.systemSetting.findUnique({ where: { key: PULL_PAUSE_KEY } });
+    const n = Number(row?.value || 0);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  public static async setPullPauseUntil(untilMs: number): Promise<void> {
+    await prisma.systemSetting.upsert({
+      where: { key: PULL_PAUSE_KEY },
+      create: { key: PULL_PAUSE_KEY, value: String(Math.max(0, untilMs)) },
+      update: { value: String(Math.max(0, untilMs)) },
     });
   }
 
