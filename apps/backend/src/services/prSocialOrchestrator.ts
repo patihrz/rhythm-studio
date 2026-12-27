@@ -15,6 +15,7 @@ import { normalizeIgUsername } from './accountSessionService';
 import { broadcastStats, emitSocketEvent } from '../socket';
 import { isAuthErrorCode, simplePrSocialReason } from '../utils/prSocialMessages';
 import { WorkerState } from '@pr-worker/shared';
+import { NotificationService } from './notificationService';
 
 export class PrSocialOrchestrator {
   private static pullLock = false;
@@ -738,6 +739,30 @@ export class PrSocialOrchestrator {
           );
           if (check.eligible && !this.isAccountNearOfficialLimit(acc.serverLimitsJson, actionType)) {
             freeEligibleAccounts.push(acc);
+          } else if (
+            !check.eligible &&
+            /cap|limit|wait|rest|cooldown/i.test(check.reason || '')
+          ) {
+            NotificationService.notify(
+              'accountIssue',
+              `${NotificationService.safeAccountLabel(acc.username)} kena batas aksi.`,
+              `account-limit:${acc.username}`
+            );
+          } else if (this.isAccountNearOfficialLimit(acc.serverLimitsJson, actionType)) {
+            NotificationService.notify(
+              'limitPause',
+              `${NotificationService.safeAccountLabel(acc.username)} mencapai batas. Pengambilan order untuk akun ini dijeda.`,
+              `official-limit:${acc.username}:${actionType}`
+            );
+          } else if (
+            !check.eligible &&
+            /login_required|no_browser_session/i.test(check.reason || '')
+          ) {
+            NotificationService.notify(
+              'accountIssue',
+              `${NotificationService.safeAccountLabel(acc.username)} perlu login ulang.`,
+              `account-session:${acc.username}`
+            );
           }
         }
 
@@ -959,8 +984,17 @@ export class PrSocialOrchestrator {
           cooldownReason: `PR.Social ${errorCode} (${Math.ceil(waitSec / 60)}m)`,
         },
       });
+      NotificationService.notify(
+        'accountIssue',
+        `${NotificationService.safeAccountLabel(username)} kena batas aksi.`,
+        `account-limit:${username}`
+      );
+      NotificationService.notify(
+        'limitPause',
+        'Pengambilan order dijeda karena batas akun atau API habis.',
+        'pull-pause-account'
+      );
     }
-    void username;
   }
 
   private static async handleRemoteAccountError(
@@ -1018,6 +1052,11 @@ export class PrSocialOrchestrator {
       }
 
       await QueueService.cancelTask(taskId, 'Instagram rate limit terdeteksi — akun masuk cooldown', 'ignored');
+      NotificationService.notify(
+        'accountIssue',
+        `${NotificationService.safeAccountLabel(task.assignedAccount || task.account?.username)} kena batas aksi.`,
+        `account-limit:${task.assignedAccount || task.account?.username || task.id}`
+      );
       emitSocketEvent(SOCKET_EVENTS.ORDERS_UPDATE, { ignored: 1 });
       return { status: 'cooldown', reportStatus: 'ignored' };
     }
@@ -1057,6 +1096,13 @@ export class PrSocialOrchestrator {
           : 'Sesi Instagram kedaluwarsa — login ulang diperlukan',
         'ignored'
       );
+      NotificationService.notify(
+        'accountIssue',
+        outcome === 'checkpoint_required'
+          ? `${NotificationService.safeAccountLabel(task.assignedAccount || task.account?.username)} perlu login ulang.`
+          : `${NotificationService.safeAccountLabel(task.assignedAccount || task.account?.username)} sesi kedaluwarsa, perlu login ulang.`,
+        `account-session:${task.assignedAccount || task.account?.username || task.id}`
+      );
       emitSocketEvent(SOCKET_EVENTS.ACCOUNTS_UPDATE, { synced: false });
       return { status: outcome, reportStatus: 'ignored' };
     }
@@ -1092,6 +1138,11 @@ export class PrSocialOrchestrator {
 
     // 4. Verified Action (followed / liked / already)
     await QueueService.completeTask(taskId, result, executionLog);
+    NotificationService.notify(
+      'taskCompleted',
+      `Tugas selesai untuk ${NotificationService.safeAccountLabel(task.assignedAccount || task.account?.username)}.`,
+      `task-complete:${task.id}`
+    );
 
     if (task.assignedAccount) {
       await prisma.accountActionLog.create({
@@ -1354,6 +1405,7 @@ export class PrSocialOrchestrator {
       });
     }
     await SettingsService.setPauseReason(reason);
+    NotificationService.notify('consecutiveErrors', reason, 'consecutive-api-pause');
     await prisma.activityLog.create({
       data: { level: LogLevel.WARN, source: 'api', message: reason },
     });

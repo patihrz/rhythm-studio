@@ -19,10 +19,12 @@ import tasksRouter from './routes/tasks';
 import browserRouter from './routes/browser';
 import analyticsRouter from './routes/analytics';
 import panelRouter from './routes/panel';
+import notificationsRouter from './routes/notifications';
 import prisma from './db';
 import { PrSocialOrchestrator } from './services/prSocialOrchestrator';
 import { SettingsService } from './services/settingsService';
 import { AccountSessionService } from './services/accountSessionService';
+import { NotificationService } from './services/notificationService';
 import { WorkerState } from '@pr-worker/shared';
 import { isAllowedCorsOrigin } from './utils/lanAccess';
 
@@ -63,6 +65,7 @@ app.use('/api/v1/accounts', accountsRouter);
 app.use('/api/v1/tasks', tasksRouter);
 app.use('/api/v1/browser', browserRouter);
 app.use('/api/v1/analytics', analyticsRouter);
+app.use('/api/v1/notifications', notificationsRouter);
 
 // 404
 app.use((_req, res) => {
@@ -82,6 +85,7 @@ async function runOrchestratorTick() {
   try {
     await PrSocialOrchestrator.refreshConnectionIfStale().catch(() => {});
     await PrSocialOrchestrator.refreshOnCheckOrders().catch(() => {});
+    await NotificationService.maybeSendPeriodicSummary().catch(() => {});
 
     const worker = await prisma.worker.findFirst({ orderBy: { createdAt: 'desc' } });
     if (worker?.state === WorkerState.RUNNING) {

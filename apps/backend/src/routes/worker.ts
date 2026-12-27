@@ -11,6 +11,7 @@ import { SettingsService } from '../services/settingsService';
 import { PrSocialOrchestrator } from '../services/prSocialOrchestrator';
 import { ApiConfigService } from '../services/apiConfigService';
 import { emitSocketEvent, broadcastStats } from '../socket';
+import { NotificationService } from '../services/notificationService';
 
 const router = Router();
 
@@ -88,6 +89,7 @@ router.post('/start', async (_req: Request, res: Response) => {
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker API PR.Social dijalankan.' },
     });
+    NotificationService.notify('workerLifecycle', 'Worker dimulai.', 'worker-start');
 
     // Kick off initial sync + order pull without blocking HTTP response
     void (async () => {
@@ -122,6 +124,7 @@ router.post('/stop', async (_req: Request, res: Response) => {
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker dihentikan manual.' },
     });
+    NotificationService.notify('workerLifecycle', 'Worker berhenti.', 'worker-stop');
 
     await broadcastStats();
     res.json({ success: true });
@@ -154,6 +157,15 @@ router.post('/pause', async (req: Request, res: Response) => {
         message: reason || 'Bot Worker dijeda sementara.',
       },
     });
+    if (reason && /beruntun|berulang/i.test(reason)) {
+      NotificationService.notify('consecutiveErrors', `Worker dijeda karena error beruntun. ${reason}`, 'consecutive-pause');
+    } else {
+      NotificationService.notify(
+        'workerLifecycle',
+        reason ? `Worker dijeda. Alasan: ${reason}` : 'Worker dijeda.',
+        'worker-pause'
+      );
+    }
 
     await broadcastStats();
     res.json({ success: true });
@@ -177,6 +189,7 @@ router.post('/resume', async (_req: Request, res: Response) => {
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker dilanjutkan.' },
     });
+    NotificationService.notify('workerLifecycle', 'Worker dilanjutkan.', 'worker-resume');
 
     await broadcastStats();
     res.json({ success: true });

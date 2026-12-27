@@ -206,6 +206,7 @@ export function Logs() {
               <option value="extension">extension</option>
               <option value="scheduler">scheduler</option>
               <option value="system">system</option>
+              <option value="notify">notify</option>
             </select>
           </div>
 

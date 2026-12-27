@@ -126,6 +126,33 @@ export const TestApiConfigSchema = z.object({
   mockMode: z.boolean().optional(),
 });
 
+export const NotificationEventFlagsSchema = z.object({
+  workerLifecycle: z.boolean().optional(),
+  consecutiveErrors: z.boolean().optional(),
+  accountIssue: z.boolean().optional(),
+  apiConnection: z.boolean().optional(),
+  limitPause: z.boolean().optional(),
+  taskCompleted: z.boolean().optional(),
+  periodicSummary: z.boolean().optional(),
+});
+
+export const SaveNotificationSettingsSchema = z.object({
+  discordEnabled: z.boolean().optional(),
+  discordWebhookUrl: z.string().trim().optional(),
+  telegramEnabled: z.boolean().optional(),
+  telegramBotToken: z.string().trim().optional(),
+  telegramChatId: z.string().trim().optional(),
+  events: NotificationEventFlagsSchema.optional(),
+  summaryInterval: z.enum(['hour', 'day']).optional(),
+});
+
+export const TestNotificationSchema = z.object({
+  channel: z.enum(['discord', 'telegram']),
+  discordWebhookUrl: z.string().trim().optional(),
+  telegramBotToken: z.string().trim().optional(),
+  telegramChatId: z.string().trim().optional(),
+});
+
 // ── Service ───────────────────────────────────
 export const ToggleServiceSchema = z.object({
   enabled: z.boolean(),

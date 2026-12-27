@@ -20,7 +20,7 @@ Kalau **Rhythm Extension** (ekstensi IG) bekerja langsung di halaman web PR.Soci
 ### Langkah 2: Unduh & Buka Folder Rhythm Studio
 > **Penting untuk pengguna Windows:** jangan taruh folder di dalam **OneDrive** (karena sinkronisasi OneDrive sering mengunci file database SQLite). Taruh di folder luar yang sederhana seperti `C:\rhythm-studio`, dan pastikan terminal dibuka di **folder utama** yang langsung berisi `package.json` (**bukan** di subfolder `apps`).
 
-- **Cara A (Pakai `.zip`):** unduh file `rhythm-studio-v1.0.2.zip` terbaru lalu ekstrak ke `C:\rhythm-studio`. Cek keaslian di PowerShell dengan `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.2.zip`. Jika Rhythm Studio sudah terpasang, jangan ekstrak dengan cara yang menimpa data lama secara buta — ikuti **[UPDATE-ID.md](./UPDATE-ID.md)**.
+- **Cara A (Pakai `.zip`):** unduh file `rhythm-studio-v1.0.1.zip` terbaru lalu ekstrak ke `C:\rhythm-studio`. Cek keaslian di PowerShell dengan `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip`. Jika Rhythm Studio sudah terpasang, jangan ekstrak dengan cara yang menimpa data lama secara buta — ikuti **[UPDATE-ID.md](./UPDATE-ID.md)**.
 - **Cara B (Pakai Git):**
   ```powershell
   cd C:\

@@ -2,6 +2,7 @@ import prisma from '../db';
 import { config } from '../config';
 import { PrSocialClient } from './prSocialClient';
 import { SettingsService } from './settingsService';
+import { NotificationService } from './notificationService';
 import { redactSecrets } from '../utils/redact';
 import { ApiConfigResponse, ApiTestResult, PR_SOCIAL_API_BASE_URL } from '@pr-worker/shared';
 
@@ -191,6 +192,15 @@ export class ApiConfigService {
         metadata: JSON.stringify(redactSecrets({ reason: safeResult.reason, latencyMs: safeResult.latencyMs })),
       },
     });
+
+    const usedSavedCredentials = !override?.token?.trim();
+    if (usedSavedCredentials && !safeResult.success) {
+      if (safeResult.reason === 'wrong_key') {
+        NotificationService.notify('apiConnection', 'API key PR.Social ditolak.', 'api-wrong-key');
+      } else if (safeResult.reason === 'network') {
+        NotificationService.notify('apiConnection', 'Koneksi PR.Social terputus.', 'api-network');
+      }
+    }
 
     return safeResult;
   }

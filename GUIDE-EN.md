@@ -18,7 +18,7 @@ Whereas a single-browser extension works inside the PR.Social website for one se
 ### Step 2: Download & Open the Folder
 > **Important on Windows:** Avoid placing the folder inside **OneDrive** (OneDrive syncing can lock SQLite files). Extract to a clean local path like `C:\rhythm-studio`, and make sure your terminal is opened in the **root folder** containing `package.json` (**not** inside the `apps` subfolder).
 
-- **Option A (ZIP archive):** download the latest `rhythm-studio-v1.0.2.zip` and extract it to `C:\rhythm-studio`. *(Verify checksum in PowerShell: `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.2.zip`.)* If Rhythm Studio is already installed, do not blindly overwrite the old folder — follow **[UPDATE-EN.md](./UPDATE-EN.md)**.
+- **Option A (ZIP archive):** download the latest `rhythm-studio-v1.0.1.zip` and extract it to `C:\rhythm-studio`. *(Verify checksum in PowerShell: `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip`.)* If Rhythm Studio is already installed, do not blindly overwrite the old folder — follow **[UPDATE-EN.md](./UPDATE-EN.md)**.
 - **Option B (Git):**
   ```powershell
   cd C:\

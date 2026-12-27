@@ -468,6 +468,51 @@ export interface ApiCheckStatus {
   reason: ApiTestReason;
 }
 
+export type NotificationEventKey =
+  | 'workerLifecycle'
+  | 'consecutiveErrors'
+  | 'accountIssue'
+  | 'apiConnection'
+  | 'limitPause'
+  | 'taskCompleted'
+  | 'periodicSummary';
+
+export interface NotificationEventFlags {
+  workerLifecycle: boolean;
+  consecutiveErrors: boolean;
+  accountIssue: boolean;
+  apiConnection: boolean;
+  limitPause: boolean;
+  taskCompleted: boolean;
+  periodicSummary: boolean;
+}
+
+export interface NotificationChannelStatus {
+  ok: boolean;
+  message: string;
+  checkedAt: string;
+}
+
+export interface NotificationSettingsPublic {
+  discordEnabled: boolean;
+  hasDiscordWebhook: boolean;
+  maskedDiscordWebhook?: string;
+  telegramEnabled: boolean;
+  hasTelegramToken: boolean;
+  maskedTelegramToken?: string;
+  telegramChatId: string;
+  events: NotificationEventFlags;
+  summaryInterval: 'hour' | 'day';
+  discordStatus?: NotificationChannelStatus | null;
+  telegramStatus?: NotificationChannelStatus | null;
+}
+
+export interface NotificationTestResult {
+  success: boolean;
+  message: string;
+  reason: 'sent' | 'invalid' | 'network' | 'disabled';
+}
+
 export interface AccountLimitSummary {
   accountsChecked: number;
   likeHourRemaining: number | null;

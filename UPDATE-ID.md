@@ -1,6 +1,6 @@
-# Update Rhythm Studio v1.0.2 (tanpa menghapus data)
+# Update Rhythm Studio v1.0.1 (tanpa menghapus data)
 
-Pembaruan ini menambah status cek API, label siklus order, tampilan saldo/batas yang tidak dikarang, jeda error API beruntun, dan akses HP dengan PIN.
+Pembaruan ini menambah perbaikan error 400, status cek API, label siklus order, tampilan saldo/batas yang tidak dikarang, jeda error API beruntun, akses HP dengan PIN, dan notifikasi webhook Discord serta Telegram.
 
 **Yang tetap aman jika langkah di bawah diikuti:**
 - kunci API di `apps/backend/.env`
@@ -36,14 +36,14 @@ npm run dev
 
 ## 3B. Update jika Anda memakai file ZIP
 
-1. Unduh `rhythm-studio-v1.0.2.zip` dan file checksum-nya.
+1. Unduh `rhythm-studio-v1.0.1.zip` dan file checksum-nya.
 2. Cek keaslian:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.2.zip
+Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip
 ```
 
-3. Ekstrak zip ke folder sementara, misalnya `C:\rhythm-studio-v1.0.2`.
+3. Ekstrak zip ke folder sementara, misalnya `C:\rhythm-studio-v1.0.1`.
 4. Salin **hanya file program** dari folder baru ke folder instalasi lama. Jangan timpa file data.
 
 File/folder yang **boleh ditimpa**:
@@ -63,7 +63,7 @@ Contoh PowerShell untuk update di tempat:
 
 ```powershell
 $old = "C:\rhythm-studio"
-$new = "C:\rhythm-studio-v1.0.2"
+$new = "C:\rhythm-studio-v1.0.1"
 Copy-Item "$new\apps\backend\src" "$old\apps\backend\src" -Recurse -Force
 Copy-Item "$new\apps\backend\prisma\schema.prisma" "$old\apps\backend\prisma\schema.prisma" -Force
 Copy-Item "$new\apps\backend\prisma\migrations" "$old\apps\backend\prisma\migrations" -Recurse -Force
@@ -94,6 +94,7 @@ npm run dev
 3. Pastikan daftar akun IG dan status login masih ada.
 4. Buka **Worker & Batas** dan pastikan batas jam/hari serta konkurensi tidak kembali ke angka kosong.
 5. Jika ingin kontrol dari HP, buka **Pengaturan**, simpan PIN panel, lalu buka `http://IP-LAPTOP:5173` dari HP di Wi-Fi yang sama.
+6. Jika ingin notifikasi, buka **Pengaturan**, isi webhook Discord atau bot Telegram, lalu kirim tes. URL webhook dan token bot adalah rahasia.
 
 Jika data hilang, matikan Studio lalu kembalikan file cadangan `.env`, `dev.db`, dan folder `data/`.
 

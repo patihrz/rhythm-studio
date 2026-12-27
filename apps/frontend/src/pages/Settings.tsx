@@ -5,8 +5,25 @@ import { useI18nStore, useT } from '@/lib/i18n';
 import { RhythmTheme, useThemeStore } from '@/store/useThemeStore';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { BrowserChannel, DashboardLocale, WorkerOperationalSettings } from '@pr-worker/shared';
+import {
+  BrowserChannel,
+  DashboardLocale,
+  NotificationEventFlags,
+  NotificationSettingsPublic,
+  NotificationTestResult,
+  WorkerOperationalSettings,
+} from '@pr-worker/shared';
 import { Save, Loader2, Sun, Moon } from 'lucide-react';
+
+const DEFAULT_EVENTS: NotificationEventFlags = {
+  workerLifecycle: true,
+  consecutiveErrors: true,
+  accountIssue: true,
+  apiConnection: true,
+  limitPause: true,
+  taskCompleted: false,
+  periodicSummary: false,
+};
 
 export function Settings() {
   const t = useT();
@@ -24,11 +41,22 @@ export function Settings() {
   const [panelPin, setPanelPin] = useState('');
   const [pinNotice, setPinNotice] = useState<string | null>(null);
 
+  const [notify, setNotify] = useState<NotificationSettingsPublic | null>(null);
+  const [discordEnabled, setDiscordEnabled] = useState(false);
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState('');
+  const [telegramEnabled, setTelegramEnabled] = useState(false);
+  const [telegramBotToken, setTelegramBotToken] = useState('');
+  const [telegramChatId, setTelegramChatId] = useState('');
+  const [events, setEvents] = useState<NotificationEventFlags>(DEFAULT_EVENTS);
+  const [summaryInterval, setSummaryInterval] = useState<'hour' | 'day'>('hour');
+  const [notifySaving, setNotifySaving] = useState(false);
+  const [notifyTesting, setNotifyTesting] = useState<'discord' | 'telegram' | null>(null);
+  const [notifyNotice, setNotifyNotice] = useState<string | null>(null);
+
   useEffect(() => {
-    api
-      .get('/worker/settings')
-      .then((res) => {
-        const s: WorkerOperationalSettings | undefined = res.data?.data;
+    Promise.all([api.get('/worker/settings'), api.get('/notifications')])
+      .then(([settingsRes, notifyRes]) => {
+        const s: WorkerOperationalSettings | undefined = settingsRes.data?.data;
         if (s) {
           setBrowserChannel(s.browserChannel);
           setHeadless(s.headless);
@@ -36,9 +64,22 @@ export function Settings() {
           setUiLocale(s.locale);
           setLocale(s.locale);
         }
+        const n: NotificationSettingsPublic | undefined = notifyRes.data?.data;
+        if (n) applyNotify(n);
       })
       .finally(() => setLoading(false));
   }, [setLocale]);
+
+  function applyNotify(n: NotificationSettingsPublic) {
+    setNotify(n);
+    setDiscordEnabled(n.discordEnabled);
+    setTelegramEnabled(n.telegramEnabled);
+    setTelegramChatId(n.telegramChatId || '');
+    setEvents(n.events);
+    setSummaryInterval(n.summaryInterval);
+    setDiscordWebhookUrl('');
+    setTelegramBotToken('');
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -57,6 +98,64 @@ export function Settings() {
       setSaving(false);
     }
   }
+
+  async function handleSaveNotify() {
+    try {
+      setNotifySaving(true);
+      const res = await api.put('/notifications', {
+        discordEnabled,
+        discordWebhookUrl: discordWebhookUrl.trim() || undefined,
+        telegramEnabled,
+        telegramBotToken: telegramBotToken.trim() || undefined,
+        telegramChatId,
+        events,
+        summaryInterval,
+      });
+      if (res.data?.data) applyNotify(res.data.data);
+      setNotifyNotice(t.settings.notifySaved);
+    } catch (err: unknown) {
+      setNotifyNotice(err instanceof Error ? err.message : t.settings.notifySaved);
+    } finally {
+      setNotifySaving(false);
+    }
+  }
+
+  async function handleTest(channel: 'discord' | 'telegram') {
+    try {
+      setNotifyTesting(channel);
+      const res = await api.post(
+        '/notifications/test',
+        {
+          channel,
+          discordWebhookUrl: discordWebhookUrl.trim() || undefined,
+          telegramBotToken: telegramBotToken.trim() || undefined,
+          telegramChatId: telegramChatId.trim() || undefined,
+        },
+        { timeout: 30_000 }
+      );
+      const result: NotificationTestResult | undefined = res.data?.data;
+      setNotifyNotice(result?.message || t.settings.notifyStatusFail);
+      const refreshed = await api.get('/notifications');
+      if (refreshed.data?.data) {
+        const n = refreshed.data.data as NotificationSettingsPublic;
+        setNotify(n);
+      }
+    } catch (err: unknown) {
+      setNotifyNotice(err instanceof Error ? err.message : t.settings.notifyStatusFail);
+    } finally {
+      setNotifyTesting(null);
+    }
+  }
+
+  const eventRows: Array<{ key: keyof NotificationEventFlags; label: string }> = [
+    { key: 'workerLifecycle', label: t.settings.notifyEventWorker },
+    { key: 'consecutiveErrors', label: t.settings.notifyEventErrors },
+    { key: 'accountIssue', label: t.settings.notifyEventAccount },
+    { key: 'apiConnection', label: t.settings.notifyEventApi },
+    { key: 'limitPause', label: t.settings.notifyEventLimit },
+    { key: 'taskCompleted', label: t.settings.notifyEventTask },
+    { key: 'periodicSummary', label: t.settings.notifyEventSummary },
+  ];
 
   return (
     <>
@@ -247,6 +346,150 @@ export function Settings() {
             </button>
           </div>
         </form>
+
+        <section className="rhythm-card p-6 space-y-5">
+          <div className="space-y-1">
+            <h3 className="font-display text-base font-bold text-ink">{t.settings.notifyTitle}</h3>
+            <p className="text-xs text-muted leading-relaxed">{t.settings.notifyDesc}</p>
+            <p className="text-xs text-ink leading-relaxed">{t.settings.notifySecretWarn}</p>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4 p-4 rounded-[18px] bg-surface-subtle">
+              <div className="text-xs sm:text-sm font-medium text-ink">{t.settings.notifyDiscordEnable}</div>
+              <ToggleSwitch
+                checked={discordEnabled}
+                onCheckedChange={setDiscordEnabled}
+                aria-label={t.settings.notifyDiscordEnable}
+              />
+            </div>
+            <label className="block text-xs font-medium text-ink">{t.settings.notifyDiscordUrl}</label>
+            <input
+              type="password"
+              autoComplete="off"
+              value={discordWebhookUrl}
+              onChange={(e) => setDiscordWebhookUrl(e.target.value)}
+              placeholder={notify?.hasDiscordWebhook ? t.settings.notifyDiscordSaved : 'https://discord.com/api/webhooks/...'}
+              className="rhythm-input text-xs sm:text-sm"
+            />
+            {notify?.maskedDiscordWebhook && (
+              <p className="text-xs text-muted font-mono">{notify.maskedDiscordWebhook}</p>
+            )}
+            {notify?.discordStatus && (
+              <p className="text-xs text-muted">
+                {notify.discordStatus.ok ? t.settings.notifyStatusOk : t.settings.notifyStatusFail}: {notify.discordStatus.message}
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn-forest text-xs sm:text-sm"
+              disabled={notifyTesting !== null}
+              onClick={() => handleTest('discord')}
+            >
+              {notifyTesting === 'discord' ? <Loader2 size={14} className="animate-spin" /> : null}
+              {t.settings.notifyTestDiscord}
+            </button>
+          </div>
+
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="flex items-center justify-between gap-4 p-4 rounded-[18px] bg-surface-subtle">
+              <div className="text-xs sm:text-sm font-medium text-ink">{t.settings.notifyTelegramEnable}</div>
+              <ToggleSwitch
+                checked={telegramEnabled}
+                onCheckedChange={setTelegramEnabled}
+                aria-label={t.settings.notifyTelegramEnable}
+              />
+            </div>
+            <label className="block text-xs font-medium text-ink">{t.settings.notifyTelegramToken}</label>
+            <input
+              type="password"
+              autoComplete="off"
+              value={telegramBotToken}
+              onChange={(e) => setTelegramBotToken(e.target.value)}
+              placeholder={notify?.hasTelegramToken ? t.settings.notifyTelegramSaved : ''}
+              className="rhythm-input text-xs sm:text-sm"
+            />
+            {notify?.maskedTelegramToken && (
+              <p className="text-xs text-muted font-mono">{notify.maskedTelegramToken}</p>
+            )}
+            <label className="block text-xs font-medium text-ink">{t.settings.notifyChatId}</label>
+            <input
+              type="text"
+              value={telegramChatId}
+              onChange={(e) => setTelegramChatId(e.target.value)}
+              className="rhythm-input text-xs sm:text-sm"
+            />
+            {notify?.telegramStatus && (
+              <p className="text-xs text-muted">
+                {notify.telegramStatus.ok ? t.settings.notifyStatusOk : t.settings.notifyStatusFail}: {notify.telegramStatus.message}
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn-forest text-xs sm:text-sm"
+              disabled={notifyTesting !== null}
+              onClick={() => handleTest('telegram')}
+            >
+              {notifyTesting === 'telegram' ? <Loader2 size={14} className="animate-spin" /> : null}
+              {t.settings.notifyTestTelegram}
+            </button>
+          </div>
+
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="text-xs font-medium text-ink">{t.settings.notifyEventsTitle}</div>
+            {eventRows.map((row) => (
+              <div key={row.key} className="flex items-center justify-between gap-4">
+                <div className="text-xs sm:text-sm text-ink">{row.label}</div>
+                <ToggleSwitch
+                  checked={events[row.key]}
+                  onCheckedChange={(checked) => setEvents((prev) => ({ ...prev, [row.key]: checked }))}
+                  aria-label={row.label}
+                />
+              </div>
+            ))}
+            {events.periodicSummary && (
+              <div className="flex flex-wrap gap-2.5">
+                {(['hour', 'day'] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setSummaryInterval(value)}
+                    className={cn(
+                      'min-h-[44px] px-4 rounded-[10px] text-xs sm:text-sm font-medium border transition-colors',
+                      summaryInterval === value
+                        ? 'bg-forest border-forest text-forest-ink'
+                        : 'bg-surface border-border text-ink hover:bg-surface-hover'
+                    )}
+                  >
+                    {value === 'hour' ? t.settings.notifySummaryHour : t.settings.notifySummaryDay}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="btn-forest text-xs sm:text-sm"
+            disabled={notifySaving}
+            onClick={handleSaveNotify}
+          >
+            {notifySaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            {t.settings.notifySave}
+          </button>
+          {notifyNotice && <p className="text-xs text-muted">{notifyNotice}</p>}
+
+          <div className="pt-4 border-t border-border space-y-3">
+            <div>
+              <div className="text-xs font-medium text-ink">{t.settings.notifyHelpDiscordTitle}</div>
+              <p className="text-xs text-muted mt-1 leading-relaxed">{t.settings.notifyHelpDiscord}</p>
+            </div>
+            <div>
+              <div className="text-xs font-medium text-ink">{t.settings.notifyHelpTelegramTitle}</div>
+              <p className="text-xs text-muted mt-1 leading-relaxed">{t.settings.notifyHelpTelegram}</p>
+            </div>
+          </div>
+        </section>
       </main>
     </>
   );

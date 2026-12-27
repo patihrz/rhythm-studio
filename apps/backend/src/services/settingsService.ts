@@ -201,6 +201,14 @@ export class SettingsService {
       create: { key: PULL_PAUSE_KEY, value: String(Math.max(0, untilMs)) },
       update: { value: String(Math.max(0, untilMs)) },
     });
+    if (untilMs > Date.now()) {
+      const { NotificationService } = await import('./notificationService');
+      NotificationService.notify(
+        'limitPause',
+        'Pengambilan order dijeda karena batas akun atau API habis.',
+        'pull-pause'
+      );
+    }
   }
 
   public static async addSessionReward(amount: number): Promise<RuntimeMetrics> {
