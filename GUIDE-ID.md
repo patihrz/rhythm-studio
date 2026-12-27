@@ -20,7 +20,7 @@ Kalau **Rhythm Extension** (ekstensi IG) bekerja langsung di halaman web PR.Soci
 ### Langkah 2: Unduh & Buka Folder Rhythm Studio
 > **Penting untuk pengguna Windows:** jangan taruh folder di dalam **OneDrive** (karena sinkronisasi OneDrive sering mengunci file database SQLite). Taruh di folder luar yang sederhana seperti `C:\rhythm-studio`, dan pastikan terminal dibuka di **folder utama** yang langsung berisi `package.json` (**bukan** di subfolder `apps`).
 
-- **Cara A (Pakai `.zip`):** unduh file `rhythm-studio-v1.0.0.zip` terbaru lalu ekstrak ke `C:\rhythm-studio`. Cek keaslian di PowerShell dengan `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.0.zip`.
+- **Cara A (Pakai `.zip`):** unduh file `rhythm-studio-v1.0.1.zip` terbaru lalu ekstrak ke `C:\rhythm-studio`. Cek keaslian di PowerShell dengan `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip`. Jika Rhythm Studio sudah terpasang, jangan ekstrak dengan cara yang menimpa data lama secara buta — ikuti **[UPDATE-ID.md](./UPDATE-ID.md)**.
 - **Cara B (Pakai Git):**
   ```powershell
   cd C:\
@@ -61,15 +61,18 @@ Tunggu sebentar sampai terminal menampilkan backend aktif di port `3000` dan fro
 
 Selesai! Kamu bisa memantau order di menu **Order API** dan grafik pendapatan di **Dashboard** (bisa juga pilih tema **Terang** atau **Gelap Hijau Hutan** di menu **Pengaturan**).
 
-### Cara Update ke Versi Terbaru (Jika Memakai `git clone`)
-Matikan terminal dulu (`Ctrl + C`), lalu di folder utama `rhythm-studio` jalankan:
-```powershell
-git pull origin main
-npm install
-npm run generate --workspace=apps/backend
-npm run migrate
-npm run dev
-```
+### Cara Update ke Versi Terbaru
+Matikan terminal dulu (`Ctrl + C`). Jangan hapus `apps/backend/.env`, `apps/backend/prisma/dev.db`, atau folder `data/`.
+
+- **Jika memakai `git clone`:**
+  ```powershell
+  git pull origin main
+  npm install
+  npm run generate --workspace=apps/backend
+  npm run migrate:prod
+  npm run dev
+  ```
+- **Jika memakai file `.zip`:** ikuti **[UPDATE-ID.md](./UPDATE-ID.md)**. Pembaruan zip tidak menghapus akun, sesi login, atau pengaturan yang sudah ada.
 
 ---
 
@@ -137,6 +140,8 @@ npm run dev:frontend
 > **Untuk menyalakan lagi di hari berikutnya (Termux):**
 > Buka Termux → ketik `proot-distro login ubuntu` → `cd ~/rhythm-studio` → `npm run dev:backend &` → `npm run dev:frontend`.
 > *(Untuk mematikan server: tekan `Ctrl + C`, lalu jalankan `pkill -f node`.)*
+>
+> Untuk update tanpa menghapus akun dan pengaturan, ikuti **[UPDATE-ID.md](./UPDATE-ID.md)**.
 
 #### E. Pasang Ekstensi Pendamping di Lemur / Quetta Browser
 - Video panduan pasang ekstensi di Android: [Cara Instal Extensions Chrome di HP Android — Salam Tekno Tv](https://www.youtube.com/watch?v=kLrnX73ubTI) | [Lemur Browser Guide — Pro Support](https://www.youtube.com/watch?v=j2BoBT5u_eU)

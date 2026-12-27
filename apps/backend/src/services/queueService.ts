@@ -104,7 +104,9 @@ export class QueueService {
     const now = new Date();
     const settings = options?.forRunner ? await SettingsService.getSettings() : null;
 
-    return await prisma.$transaction(async (tx) => {
+    const txStarted = Date.now();
+    try {
+    const leased = await prisma.$transaction(async (tx) => {
       const activeProcessing = await tx.task.findMany({
         where: { status: TaskStatus.PROCESSING },
         select: { accountId: true, assignedAccount: true },
@@ -188,7 +190,18 @@ export class QueueService {
         status: TaskStatus.PROCESSING,
         startedAt: now,
       }));
-    });
+    }, { maxWait: 8000, timeout: 15000 });
+    const elapsed = Date.now() - txStarted;
+    if (elapsed >= 3000) {
+      console.warn(`[queue] leaseTasks transaction took ${elapsed}ms (limit=${limit})`);
+    }
+    return leased;
+    } catch (err) {
+      const elapsed = Date.now() - txStarted;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[queue] leaseTasks transaction failed after ${elapsed}ms: ${msg}`);
+      throw err;
+    }
   }
 
   /**

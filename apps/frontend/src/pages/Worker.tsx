@@ -21,11 +21,16 @@ export function Worker() {
   const [saving, setSaving] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [pauseReason, setPauseReason] = useState<string | null>(null);
   const concurrencyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     loadStatus();
+    const timer = setInterval(() => {
+      void loadStatus();
+    }, 5000);
     return () => {
+      clearInterval(timer);
       if (concurrencyTimerRef.current) clearTimeout(concurrencyTimerRef.current);
     };
   }, []);
@@ -41,6 +46,7 @@ export function Worker() {
           setSettings(d.settings);
           setDirty(false);
         }
+        setPauseReason(d.pauseReason || null);
       }
     } catch {}
   }
@@ -160,6 +166,12 @@ export function Worker() {
             )}
           >
             {notice.text}
+          </div>
+        )}
+
+        {pauseReason && (
+          <div className="rounded-[18px] bg-status-warn-bg text-status-warn px-4 py-3 text-xs sm:text-sm font-medium">
+            {pauseReason}
           </div>
         )}
 

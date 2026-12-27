@@ -436,7 +436,9 @@ export class PrSocialOrchestrator {
     const igActive = allRemote.filter((a) => a.platform === 'instagram' && a.status === 'active');
     if (igActive.length > 0) {
       try {
-        const confirmRes = await client.getAccountConfirm();
+        const confirmRes = await client.getAccountConfirm({
+          usernames: igActive.map((a) => a.username),
+        });
         for (const c of confirmRes.accounts ?? []) {
           const clean = normalizeIgUsername(c.username);
           await prisma.account
@@ -994,7 +996,10 @@ export class PrSocialOrchestrator {
     if (outcome === 'broken_link') {
       if (task.externalOrderId && task.assignedAccount) {
         const client = await ApiConfigService.getClient();
-        await client.cancelOrder(task.externalOrderId, task.assignedAccount).catch(() => {});
+        await client.cancelOrder(task.externalOrderId, task.assignedAccount).catch((err) => {
+          const msg = err instanceof Error ? err.message : 'cancel failed';
+          console.error(`[prsocial] /cancel failed for order #${task.externalOrderId}: ${msg}`);
+        });
       }
       await QueueService.cancelTask(taskId, 'Link Instagram rusak / halaman tidak tersedia (/cancel)', 'cancelled');
       emitSocketEvent(SOCKET_EVENTS.ORDERS_UPDATE, { cancelled: 1 });
@@ -1024,6 +1029,35 @@ export class PrSocialOrchestrator {
       );
       emitSocketEvent(SOCKET_EVENTS.ACCOUNTS_UPDATE, { synced: false });
       return { status: outcome, reportStatus: 'ignored' };
+    }
+
+    const successOutcomes = new Set(['followed', 'liked', 'already', 'verified']);
+    const isVerifiedSuccess = Boolean(result?.verified) && (!outcome || successOutcomes.has(outcome));
+
+    // Unverified Instagram outcomes (button missing, private post, executor failure)
+    // must NOT go through completeTask — that throws and becomes HTTP 400.
+    if (!isVerifiedSuccess) {
+      if (task.externalOrderId && task.assignedAccount) {
+        const client = await ApiConfigService.getClient();
+        await client.ignoreOrder(task.externalOrderId, task.assignedAccount).catch(() => {});
+      }
+
+      const userReason =
+        outcome === 'button_not_found'
+          ? 'Tombol aksi Instagram tidak ditemukan — task dikembalikan'
+          : 'Aksi Instagram belum berhasil — task dikembalikan';
+
+      await QueueService.cancelTask(taskId, userReason, 'ignored');
+      await prisma.activityLog.create({
+        data: {
+          level: LogLevel.WARN,
+          source: 'worker',
+          message: `${userReason}${task.assignedAccount ? ` (@${task.assignedAccount})` : ''}`,
+          metadata: JSON.stringify({ taskId, outcome, action: task.action }),
+        },
+      });
+      emitSocketEvent(SOCKET_EVENTS.ORDERS_UPDATE, { ignored: 1 });
+      return { status: outcome || 'failed', reportStatus: 'ignored' };
     }
 
     // 4. Verified Action (followed / liked / already)

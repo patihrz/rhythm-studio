@@ -2,17 +2,44 @@ import 'dotenv/config';
 import axios from 'axios';
 import { TASK_DEFAULTS, WorkerOperationalSettings, WorkerState } from '@pr-worker/shared';
 import { InstagramExecutor } from './instagramExecutor';
+import { formatHttpFailure, redactSecrets } from './redact';
 
 const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const POLL_INTERVAL_MS = 2500;
 const HEARTBEAT_INTERVAL_MS = 5000;
+const CONSECUTIVE_400_PAUSE = 3;
 
 let isShuttingDown = false;
 let workerState: WorkerState = WorkerState.IDLE;
 let maxConcurrency = 2;
 let activeCount = 0;
 let currentSettings: WorkerOperationalSettings | null = null;
+let consecutive400 = 0;
 const activeTasks = new Set<string>();
+
+function toUserFailureMessage(taskType: string, formatted: { status?: number; message: string }): string {
+  if (formatted.status === 400) {
+    return `Permintaan ${taskType} ditolak server. Worker akan jeda jika ini berulang.`;
+  }
+  if ((formatted.message || '').toLowerCase().includes('timed out')) {
+    return 'Waktu eksekusi habis. Coba lagi sebentar.';
+  }
+  return 'Task gagal diproses. Cek log debug untuk detail teknis.';
+}
+
+async function pauseAfterRepeated400(taskType: string, detail: string) {
+  consecutive400++;
+  if (consecutive400 < CONSECUTIVE_400_PAUSE) return;
+
+  const reason = `Worker dijeda: permintaan ${taskType} ditolak berulang (${consecutive400}x). Cek sesi Instagram, ketersediaan task, atau batas akun.`;
+  console.error(`[worker] ${reason} debug=${detail}`);
+  try {
+    await api.post('/worker/pause', { reason });
+    workerState = WorkerState.PAUSED;
+  } catch (err) {
+    console.error('[worker] Gagal menjeda worker setelah 400 beruntun:', formatHttpFailure(err).message);
+  }
+}
 
 const api = axios.create({
   baseURL: `${BACKEND_URL}/api/v1`,
@@ -54,6 +81,9 @@ async function processTask(task: any, settings: WorkerOperationalSettings) {
     ]);
 
     const duration = Date.now() - startTime;
+    console.log(
+      `[worker] Task ${task.id} (${label}) execution outcome=${outcome.outcome} verified=${outcome.verified} in ${duration}ms`
+    );
 
     await api.post(`/worker/${task.id}/complete`, {
       result: {
@@ -67,20 +97,40 @@ async function processTask(task: any, settings: WorkerOperationalSettings) {
       executionLog: `${outcome.log}\nDuration: ${duration}ms`,
     });
 
+    consecutive400 = 0;
     console.log(`[worker] Task ${task.id} (${label}) -> ${outcome.outcome} in ${duration}ms`);
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : 'Unknown worker error';
-    const isTransient = !task.externalOrderId && (errorMsg.includes('timed out') || errorMsg.includes('Network'));
+    const formatted = formatHttpFailure(err);
+    const debugMsg = formatted.message;
+    const isTransient = !task.externalOrderId && (debugMsg.includes('timed out') || debugMsg.includes('Network'));
+    const taskType = task.action || task.service?.action || 'task';
+    const userMsg = toUserFailureMessage(taskType, formatted);
 
-    console.error(`[worker] Task ${task.id} failed: ${errorMsg}`);
+    console.error(
+      `[worker] Task ${task.id} failed: status=${formatted.status ?? 'n/a'} endpoint=${formatted.endpoint || 'n/a'} type=${taskType} error=${debugMsg}`
+    );
+    if (formatted.body !== undefined) {
+      console.error(`[worker] Task ${task.id} error body: ${JSON.stringify(redactSecrets(formatted.body))}`);
+    }
+
+    if (formatted.status === 400) {
+      await pauseAfterRepeated400(taskType, debugMsg);
+    } else {
+      consecutive400 = 0;
+    }
 
     await api
       .post(`/worker/${task.id}/fail`, {
-        errorMsg,
+        errorMsg: userMsg,
         retryable: isTransient,
-        executionLog: `[${new Date().toISOString()}] Worker failure: ${errorMsg}`,
+        executionLog: `[${new Date().toISOString()}] Worker failure: ${debugMsg}`,
       })
-      .catch(() => {});
+      .catch((failErr: unknown) => {
+        const failFormatted = formatHttpFailure(failErr, 'Fail report error');
+        console.error(
+          `[worker] Task ${task.id} fail-report failed: status=${failFormatted.status ?? 'n/a'} endpoint=${failFormatted.endpoint || `/worker/${task.id}/fail`} type=${taskType} error=${failFormatted.message}`
+        );
+      });
   } finally {
     activeTasks.delete(task.id);
     activeCount--;

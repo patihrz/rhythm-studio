@@ -42,6 +42,7 @@ export function Dashboard() {
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [workerError, setWorkerError] = useState<string | null>(null);
+  const [pauseReason, setPauseReason] = useState<string | null>(null);
 
   async function loadAll() {
     api.get('/stats').then((r) => setStats(r.data.data)).catch(() => { });
@@ -61,6 +62,7 @@ export function Dashboard() {
         if (r.data?.data) {
           const d = r.data.data;
           setWorkerStatus(d.state, d.pendingCount ?? 0, d.processingCount ?? 0);
+          setPauseReason(d.pauseReason || null);
         }
       })
       .catch(() => { });
@@ -165,6 +167,12 @@ export function Dashboard() {
         {workerError && (
           <div className="rounded-[18px] bg-status-danger-bg text-status-danger px-4 py-3 text-xs sm:text-sm font-medium">
             {workerError}
+          </div>
+        )}
+
+        {pauseReason && (
+          <div className="rounded-[18px] bg-status-warn-bg text-status-warn px-4 py-3 text-xs sm:text-sm font-medium">
+            {pauseReason}
           </div>
         )}
 

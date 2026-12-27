@@ -18,7 +18,7 @@ Whereas a single-browser extension works inside the PR.Social website for one se
 ### Step 2: Download & Open the Folder
 > **Important on Windows:** Avoid placing the folder inside **OneDrive** (OneDrive syncing can lock SQLite files). Extract to a clean local path like `C:\rhythm-studio`, and make sure your terminal is opened in the **root folder** containing `package.json` (**not** inside the `apps` subfolder).
 
-- **Option A (ZIP archive):** download the latest `rhythm-studio-v1.0.0.zip` and extract it to `C:\rhythm-studio`. *(Verify checksum in PowerShell: `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.0.zip`.)*
+- **Option A (ZIP archive):** download the latest `rhythm-studio-v1.0.1.zip` and extract it to `C:\rhythm-studio`. *(Verify checksum in PowerShell: `Get-FileHash -Algorithm SHA256 .\rhythm-studio-v1.0.1.zip`.)* If Rhythm Studio is already installed, do not blindly overwrite the old folder — follow **[UPDATE-EN.md](./UPDATE-EN.md)**.
 - **Option B (Git):**
   ```powershell
   cd C:\
@@ -59,15 +59,18 @@ Wait until the terminal shows the backend running on port `3000` and the dashboa
 
 You can track pulled/settled jobs under **API Orders**, view live charts on **Dashboard**, and switch between Light and Dark Forest themes under **Settings**.
 
-### Updating to the Latest Version (`git clone` installs)
-Stop the running terminal (`Ctrl + C`), then in the root `rhythm-studio` folder run:
-```powershell
-git pull origin main
-npm install
-npm run generate --workspace=apps/backend
-npm run migrate
-npm run dev
-```
+### Updating to the Latest Version
+Stop the running terminal (`Ctrl + C`). Do not delete `apps/backend/.env`, `apps/backend/prisma/dev.db`, or the `data/` folder.
+
+- **Git clone installs:**
+  ```powershell
+  git pull origin main
+  npm install
+  npm run generate --workspace=apps/backend
+  npm run migrate:prod
+  npm run dev
+  ```
+- **ZIP installs:** follow **[UPDATE-EN.md](./UPDATE-EN.md)**. The zip update keeps existing accounts, login sessions, and settings.
 
 ---
 
@@ -132,6 +135,8 @@ npm run dev:frontend
 *(In Android's Termux notification shade, tap **Acquire wakelock** and set Termux battery optimization to **Unrestricted** so Android does not kill the server in the background.)*
 
 > **To start again next time:** open Termux → `proot-distro login ubuntu` → `cd ~/rhythm-studio` → `npm run dev:backend &` → `npm run dev:frontend`. *(To stop: `Ctrl + C` then `pkill -f node`.)*
+>
+> To update without wiping accounts or settings, follow **[UPDATE-EN.md](./UPDATE-EN.md)**.
 
 #### E. Load the Companion Extension in Lemur / Quetta
 - Video walkthroughs: [Lemur Browser Extensions Guide](https://www.youtube.com/watch?v=j2BoBT5u_eU) | [Quetta Browser Extensions Guide](https://www.youtube.com/watch?v=7b9DHwffgj4)

@@ -3,6 +3,7 @@ import { SAFETY_DEFAULTS, WorkerOperationalSettings } from '@pr-worker/shared';
 
 const OPERATIONAL_SETTINGS_KEY = 'operational_settings';
 const RUNTIME_METRICS_KEY = 'runtime_metrics';
+const WORKER_PAUSE_REASON_KEY = 'worker_pause_reason';
 
 export const DEFAULT_OPERATIONAL_SETTINGS: WorkerOperationalSettings = {
   locale: 'id',
@@ -131,6 +132,26 @@ export class SettingsService {
       update: { value: JSON.stringify(next) },
     });
     return next;
+  }
+
+  public static async getPauseReason(): Promise<string | null> {
+    const row = await prisma.systemSetting.findUnique({
+      where: { key: WORKER_PAUSE_REASON_KEY },
+    });
+    const value = row?.value?.trim();
+    return value ? value : null;
+  }
+
+  public static async setPauseReason(reason: string | null): Promise<void> {
+    if (!reason) {
+      await prisma.systemSetting.deleteMany({ where: { key: WORKER_PAUSE_REASON_KEY } });
+      return;
+    }
+    await prisma.systemSetting.upsert({
+      where: { key: WORKER_PAUSE_REASON_KEY },
+      create: { key: WORKER_PAUSE_REASON_KEY, value: reason },
+      update: { value: reason },
+    });
   }
 
   public static async addSessionReward(amount: number): Promise<RuntimeMetrics> {

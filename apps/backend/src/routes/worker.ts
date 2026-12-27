@@ -16,10 +16,11 @@ const router = Router();
 
 router.get('/status', async (_req: Request, res: Response) => {
   try {
-    const [worker, taskCounts, settings] = await Promise.all([
+    const [worker, taskCounts, settings, pauseReason] = await Promise.all([
       prisma.worker.findFirst({ orderBy: { createdAt: 'desc' } }),
       prisma.task.groupBy({ by: ['status'], _count: true }),
       SettingsService.getSettings(),
+      SettingsService.getPauseReason(),
     ]);
 
     const countByStatus = Object.fromEntries(taskCounts.map((r) => [r.status, r._count]));
@@ -33,6 +34,7 @@ router.get('/status', async (_req: Request, res: Response) => {
         stoppedAt: worker?.stoppedAt,
         pendingCount: countByStatus['PENDING'] ?? 0,
         processingCount: countByStatus['PROCESSING'] ?? 0,
+        pauseReason,
         settings,
       },
     });
@@ -81,6 +83,7 @@ router.post('/start', async (_req: Request, res: Response) => {
     }
 
     await SettingsService.resetSessionMetrics();
+    await SettingsService.setPauseReason(null);
 
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker API PR.Social dijalankan.' },
@@ -114,6 +117,8 @@ router.post('/stop', async (_req: Request, res: Response) => {
       });
     }
 
+    await SettingsService.setPauseReason(null);
+
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker dihentikan manual.' },
     });
@@ -126,8 +131,12 @@ router.post('/stop', async (_req: Request, res: Response) => {
   }
 });
 
-router.post('/pause', async (_req: Request, res: Response) => {
+router.post('/pause', async (req: Request, res: Response) => {
   try {
+    const reason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 300)
+        : null;
     const worker = await prisma.worker.findFirst();
     if (worker) {
       await prisma.worker.update({
@@ -136,8 +145,14 @@ router.post('/pause', async (_req: Request, res: Response) => {
       });
     }
 
+    await SettingsService.setPauseReason(reason);
+
     await prisma.activityLog.create({
-      data: { level: 'INFO', source: 'worker', message: 'Bot Worker dijeda sementara.' },
+      data: {
+        level: reason ? 'WARN' : 'INFO',
+        source: 'worker',
+        message: reason || 'Bot Worker dijeda sementara.',
+      },
     });
 
     await broadcastStats();
@@ -156,6 +171,8 @@ router.post('/resume', async (_req: Request, res: Response) => {
         data: { state: WorkerState.RUNNING },
       });
     }
+
+    await SettingsService.setPauseReason(null);
 
     await prisma.activityLog.create({
       data: { level: 'INFO', source: 'worker', message: 'Bot Worker dilanjutkan.' },
@@ -201,15 +218,17 @@ router.post('/concurrency', async (req: Request, res: Response) => {
 
 router.post('/heartbeat', async (_req: Request, res: Response) => {
   try {
-    const [worker, settings] = await Promise.all([
+    const [worker, settings, pauseReason] = await Promise.all([
       prisma.worker.findFirst({ orderBy: { createdAt: 'desc' } }),
       SettingsService.getSettings(),
+      SettingsService.getPauseReason(),
     ]);
     res.json({
       success: true,
       data: {
         state: worker?.state ?? WorkerState.IDLE,
         concurrency: worker?.concurrency ?? 2,
+        pauseReason,
         settings,
       },
     });
@@ -252,7 +271,14 @@ router.post('/:id/complete', async (req: Request, res: Response) => {
     res.json({ success: true, data: outcome });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Completion rejected';
-    res.status(400).json({ success: false, error: msg });
+    const task = await prisma.task.findUnique({
+      where: { id: req.params.id },
+      select: { action: true, assignedAccount: true },
+    }).catch(() => null);
+    console.error(
+      `[worker-complete] HTTP 400 endpoint=POST /api/v1/worker/${req.params.id}/complete type=${task?.action || 'unknown'} error=${msg}`
+    );
+    res.status(400).json({ success: false, error: msg, taskType: task?.action || null });
   }
 });
 
@@ -281,6 +307,9 @@ router.post('/:id/fail', async (req: Request, res: Response) => {
     res.json({ success: true });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Fail report error';
+    console.error(
+      `[worker-fail] HTTP 400 endpoint=POST /api/v1/worker/${req.params.id}/fail error=${msg}`
+    );
     res.status(400).json({ success: false, error: msg });
   }
 });

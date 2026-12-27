@@ -249,6 +249,7 @@ export const translations = {
       saveSettingsBtn: 'Simpan semua pengaturan',
       unsavedNotice: 'Perubahan belum disimpan',
       noReadyAccountWarn: 'Worker berjalan, tetapi akun tertaut atau sesi login siap masih kosong. Tambahkan akun di menu Akun IG.',
+      pauseReasonFallback: 'Worker dijeda karena permintaan ditolak berulang. Cek sesi Instagram, ketersediaan task, atau batas akun.',
     },
     logs: {
       title: 'Log & Analitik',
@@ -508,6 +509,7 @@ export const translations = {
       saveSettingsBtn: 'Save all settings',
       unsavedNotice: 'Unsaved changes',
       noReadyAccountWarn: 'Worker is running, but linked accounts or logged-in sessions are still zero. Link an account under IG Accounts.',
+      pauseReasonFallback: 'Worker paused after repeated rejected requests. Check the Instagram session, task availability, or account limits.',
     },
     logs: {
       title: 'Logs & Analytics',

@@ -35,3 +35,5 @@ npm run dev
 Open **`http://localhost:5173`** in your browser, paste your API key from [`pr.social/worker/key`](https://pr.social/worker/key) in **API Manager**, link and sign into your Instagram account(s) under **IG Accounts**, sync services, and press **Start worker**.
 
 For complete step-by-step instructions for beginners (including **Android via Termux `proot-distro` Ubuntu + Lemur/Quetta** and update commands), read **[GUIDE-ID.md](./GUIDE-ID.md)** or **[GUIDE-EN.md](./GUIDE-EN.md)**.
+
+Existing installs: update to **v1.0.1** without wiping accounts or settings by following **[UPDATE-ID.md](./UPDATE-ID.md)** or **[UPDATE-EN.md](./UPDATE-EN.md)**.

@@ -475,7 +475,11 @@ export class InstagramExecutor {
         bodyTxt.includes('the link you followed may be broken') ||
         bodyTxt.includes('halaman ini tidak tersedia') ||
         bodyTxt.includes('maaf, halaman ini tidak tersedia') ||
-        bodyTxt.includes('tautan yang anda ikuti mungkin rusak')
+        bodyTxt.includes('tautan yang anda ikuti mungkin rusak') ||
+        bodyTxt.includes('this profile is private') ||
+        bodyTxt.includes('akun ini privat') ||
+        bodyTxt.includes('profil ini privat') ||
+        bodyTxt.includes('follow to see their photos')
       ) {
         return 'broken_link';
       }
